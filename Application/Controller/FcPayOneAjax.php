@@ -74,6 +74,12 @@ class FcPayOneAjax extends BaseController
         $sParamsJson = filter_input(INPUT_POST, 'params');
 
         if ($sPaymentId) {
+            // all calls are made by the module javascript of the current session
+            if (!$this->fcpoIsSessionTokenValid()) {
+                header("HTTP/1.0 403 Forbidden");
+                die();
+            }
+
             if ($sAction == 'precheck') {
                 $sResult = $this->fcpoTriggerPrecheck($sPaymentId, $sParamsJson);
                 if ($sResult == 'SUCCESS') {
@@ -143,6 +149,16 @@ class FcPayOneAjax extends BaseController
                 die();
             }
         }
+    }
+
+    /**
+     * Checks the session challenge token sent with the request
+     *
+     * @return bool
+     */
+    public function fcpoIsSessionTokenValid(): bool
+    {
+        return $this->_oFcPoHelper->fcpoGetSession()->checkSessionChallenge();
     }
 
     /**
@@ -231,7 +247,7 @@ class FcPayOneAjax extends BaseController
             foreach ($aCurrentInstallment['Months'] as $sMonth => $aRatesDetails) {
                 $sHtml .= $this->_fcpoGetInsterestMonthDetail($sMonth, $aRatesDetails) . '<br>';
             }
-            $sDownloadUrl = $oConfig->getShopUrl() . '?cl=FcPayOneAjax&action=fcpopo_popup&login=1&resource=UnzerStandardCreditInformation&loadurl=' . $aCurrentInstallment['StandardCreditInformationUrl'];
+            $sDownloadUrl = $oConfig->getShopUrl() . '?cl=FcPayOneAjax&action=fcpopo_popup&resource=UnzerStandardCreditInformation&loadurl=' . urlencode((string)$aCurrentInstallment['StandardCreditInformationUrl']);
             $sHtml .= '</div>';
 
         }
@@ -364,15 +380,34 @@ class FcPayOneAjax extends BaseController
         /** @var  Config $oConfig */
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
 
-        $sCertDir = $oViewConfig->fcpoGetCertDirPath();
         $sShopFQDN = $_SERVER['SERVER_NAME'];
-        $sValidationUrl = $aParams['validationUrl'];
+        $sValidationUrl = $aParams['validationUrl'] ?? '';
+
+        if (!$this->_fcpoIsValidAplValidationUrl($sValidationUrl)) {
+            $oLogger->error($oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR') . ' : invalid validation url');
+            $aResponse = [
+                'status' => 'ERROR',
+                'message' => $oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR'),
+            ];
+
+            return json_encode($aResponse, JSON_THROW_ON_ERROR);
+        }
 
         try {
             $sMerchantId = $oConfig->getConfigParam('sFCPOAplMerchantId');
             $sCertificateFileName = $oConfig->getConfigParam('sFCPOAplCertificate');
             $sKeyFileName = $oConfig->getConfigParam('sFCPOAplKey');
             $sKeyPassword = $oConfig->getConfigParam('sFCPOAplPassword');
+
+            if (!$oViewConfig->fcpoIsValidAplFilename($sCertificateFileName) || !$oViewConfig->fcpoIsValidAplFilename($sKeyFileName)) {
+                $oLogger->error($oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR') . ' : invalid certificate or key filename');
+                $aResponse = [
+                    'status' => 'ERROR',
+                    'message' => $oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR'),
+                ];
+
+                return json_encode($aResponse, JSON_THROW_ON_ERROR);
+            }
 
             $payload = [
                 'merchantIdentifier' => $sMerchantId,
@@ -384,9 +419,10 @@ class FcPayOneAjax extends BaseController
             $curl = new Curl();
             $curl->setUrl($sValidationUrl);
             $curl->setMethod('POST');
-            $curl->setOption('CURLOPT_SSLCERT', $sCertDir . $sCertificateFileName);
-            $curl->setOption('CURLOPT_SSLKEY', $sCertDir . $sKeyFileName);
+            $curl->setOption('CURLOPT_SSLCERT', $oViewConfig->fcpoGetDataFilePath('cert', $sCertificateFileName));
+            $curl->setOption('CURLOPT_SSLKEY', $oViewConfig->fcpoGetDataFilePath('cert', $sKeyFileName));
             $curl->setOption('CURLOPT_SSLKEYPASSWD', $sKeyPassword);
+            $curl->setOption('CURLOPT_PROTOCOLS', CURLPROTO_HTTPS);
             $curl->setOption('CURLOPT_POSTFIELDS', json_encode($payload, JSON_THROW_ON_ERROR));
             $oHttpResponse = $curl->execute();
             $iStatusCode = $curl->getStatusCode();
@@ -397,7 +433,6 @@ class FcPayOneAjax extends BaseController
                 $aResponse = [
                     'status' => 'ERROR',
                     'message' => $oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR'),
-                    'errorDetails' => $oHttpResponse
                 ];
 
                 return json_encode($aResponse, JSON_THROW_ON_ERROR);
@@ -418,11 +453,37 @@ class FcPayOneAjax extends BaseController
             $aResponse = [
                 'status' => 'ERROR',
                 'message' => $oLang->translateString('FCPO_APPLE_PAY_CREATE_SESSION_ERROR'),
-                'errorDetails' => $oEx->getMessage()
             ];
 
             return json_encode($aResponse, JSON_THROW_ON_ERROR);
         }
+    }
+
+    /**
+     * The validation url is sent by the browser, only urls of Apple are accepted
+     *
+     * @param mixed $sUrl
+     * @return bool
+     */
+    protected function _fcpoIsValidAplValidationUrl(mixed $sUrl): bool
+    {
+        if (!is_string($sUrl) || $sUrl === '') {
+            return false;
+        }
+
+        $aUrl = parse_url($sUrl);
+        if (!is_array($aUrl) || !isset($aUrl['scheme'], $aUrl['host'])) {
+            return false;
+        }
+        if (strtolower($aUrl['scheme']) !== 'https') {
+            return false;
+        }
+        if (isset($aUrl['user']) || isset($aUrl['pass']) || isset($aUrl['port'])) {
+            return false;
+        }
+
+        $sHost = strtolower($aUrl['host']);
+        return (bool)preg_match('/^([a-z0-9-]+\.)*apple\.com$/', $sHost);
     }
 
     /**
@@ -562,10 +623,10 @@ class FcPayOneAjax extends BaseController
 
         if ($aParams['sMode'] == 'runtime') {
             $sCalculationMode = 'calculation-by-time';
-            $aRatepayData['duration'] = $aParams['iMonth'];
+            $aRatepayData['duration'] = (int)$aParams['iMonth'];
         } else {
             $sCalculationMode = 'calculation-by-rate';
-            $aRatepayData['installment'] = $aParams['iInstallment'];
+            $aRatepayData['installment'] = (float)$aParams['iInstallment'];
         }
 
         $oRequest = $this->_oFcPoHelper->getFactoryObject(FcPoRequest::class);
@@ -994,17 +1055,25 @@ class FcPayOneAjax extends BaseController
     public function _fcpoUpdateUser(string $sParamsJson): void
     {
         $aParams = json_decode($sParamsJson, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($aParams)) {
+            return;
+        }
+
         $oSession = $this->_oFcPoHelper->fcpoGetSession();
         $oBasket = $oSession->getBasket();
         $oUser = $oBasket->getUser();
+        if (!$oUser) {
+            return;
+        }
+
         /** @var User $oUser value */
-        if ($aParams['birthday'] !== 'undefined') {
+        if (isset($aParams['birthday']) && $aParams['birthday'] !== 'undefined') {
             $oUser->oxuser__oxbirthdate = new Field($aParams['birthday']);
         }
-        if ($aParams['telephone'] !== 'undefined') {
+        if (isset($aParams['telephone']) && $aParams['telephone'] !== 'undefined') {
             $oUser->oxuser__oxfon = new Field($aParams['telephone']);
         }
-        if ($aParams['personalid'] !== 'undefined') {
+        if (isset($aParams['personalid']) && $aParams['personalid'] !== 'undefined') {
             $oUser->oxuser__fcpopersonalid = new Field($aParams['personalid']);
         }
         $oUser->save();
@@ -1039,9 +1108,9 @@ class FcPayOneAjax extends BaseController
         $sResource = $this->_oFcPoHelper->fcpoGetRequestParameter('resource') ?? '';
         $sLoadUrl = $this->_oFcPoHelper->fcpoGetRequestParameter('loadurl') ?? '';
         $sDuration = $this->_oFcPoHelper->fcpoGetRequestParameter('duration') ?? '';
-        $sUseLogin = $this->_oFcPoHelper->fcpoGetRequestParameter('login') ?? false;
+        $blUseLogin = ($sResource === FcPoPopUpContent::UNZER_CREDIT_INFO_URL_RESOURCE);
 
-        $oPopupContent = new FcPoPopUpContent($sResource, $sLoadUrl, $sDuration, true, (bool)$sUseLogin);
+        $oPopupContent = new FcPoPopUpContent($sResource, $sLoadUrl, $sDuration, true, $blUseLogin);
 
         return $oPopupContent->fcpo_fetch_content();
     }

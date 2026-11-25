@@ -24,6 +24,7 @@ use Exception;
 use OxidEsales\Eshop\Application\Model\Order;
 use OxidEsales\Eshop\Core\Exception\DatabaseConnectionException;
 use OxidEsales\Eshop\Core\Language;
+use OxidEsales\Eshop\Core\ViewConfig;
 
 set_time_limit(0);
 ini_set('memory_limit', '1024M');
@@ -40,17 +41,18 @@ if (file_exists(dirname(__FILE__) . "/../../config.ipwhitelist.php")) {
     exit;
 }
 
-$sClientIp = null;
-if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-    $aIps = explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']);
-    $sTmpClientIp = trim($aIps[0]);
-    $blAllowed = in_array($sTmpClientIp, $aWhitelistForwarded);
-    if ($blAllowed) {
-        $sClientIp = $sTmpClientIp;
+$sRemoteIp = $_SERVER['REMOTE_ADDR'];
+// X-Forwarded-For is only used if the request comes from one of the configured proxies / load balancers.
+// The header is read from right to left, the first address which is not a configured proxy is the sender.
+if (isset($_SERVER['HTTP_X_FORWARDED_FOR']) && in_array($sRemoteIp, $aWhitelistForwarded)) {
+    $aIps = array_reverse(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']));
+    foreach ($aIps as $sForwardedIp) {
+        $sRemoteIp = trim($sForwardedIp);
+        if (!in_array($sRemoteIp, $aWhitelistForwarded)) {
+            break;
+        }
     }
 }
-
-$sRemoteIp = $sClientIp ?? $_SERVER['REMOTE_ADDR'];
 
 if (!in_array($sRemoteIp, $aWhitelist)) {
     $blMatch = false;
@@ -86,6 +88,7 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
         parent::__construct();
         try {
             $this->_isKeyValid();
+            $this->_isOrderOfKeyShop();
             $sStatusmessageId = $this->log();
             $this->_allowDebit();
             $this->_handleAppointed();
@@ -226,7 +229,7 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
         $aParams = [
             'sOxid' => $sOxid,
             'iOrderNr' => $iOrderNr,
-            'key' => $this->fcGetPostParam('key'),
+            'key' => $this->_getPostedKey(),
             'txaction' => $this->fcGetPostParam('txaction'),
             'portalid' => $this->fcGetPostParam('portalid'),
             'aid' => $this->fcGetPostParam('aid'),
@@ -348,6 +351,24 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
 
         } catch (Exception $oEx) {
             throw $oEx;
+        }
+    }
+
+    /**
+     * Checks that the order of the posted txid belongs to a shop of the posted key
+     *
+     * @return void
+     * @throws Exception
+     */
+    protected function _isOrderOfKeyShop(): void
+    {
+        if ($this->_isCommandLineCall()) {
+            return;
+        }
+
+        $oOrder = $this->_getOrder();
+        if ($oOrder->getId() && !in_array((string)$oOrder->oxorder__oxshopid->value, $this->_aKeyShopIds, true)) {
+            throw new Exception('Order of txid ' . $this->fcGetPostParam('txid') . ' does not belong to the shop of the key!');
         }
     }
 
@@ -550,8 +571,8 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
      */
     protected function _directRedirect(string $sStatusmessageId): void
     {
-        $sKey = $this->fcGetPostParam('key');
-        $sParams = $this->_addParam('key', $sKey);
+        $oViewConf = oxNew(ViewConfig::class);
+        $sParams = $this->_addParam('token', $oViewConf->fcpoGetForwardToken($sStatusmessageId));
         $sParams .= $this->_addParam('statusmessageid', $sStatusmessageId);
 
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
@@ -569,8 +590,8 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
         curl_setopt($oCurl, CURLOPT_POST, 1);
         curl_setopt($oCurl, CURLOPT_POSTFIELDS, $sParams);
 
-        curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, 2);
 
         curl_setopt($oCurl, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($oCurl, CURLOPT_TIMEOUT_MS, $iTimeout);

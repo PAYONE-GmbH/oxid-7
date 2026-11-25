@@ -33,6 +33,7 @@ use OxidEsales\Eshop\Application\Model\Payment;
 use OxidEsales\Eshop\Core\Exception\LanguageNotFoundException;
 use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\Eshop\Core\Theme;
+use OxidEsales\Facts\Facts;
 
 use function Fatchip\PayOne\getShopBasePath;
 
@@ -388,7 +389,28 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
     {
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
         $certificateFilename = $oConfig->getConfigParam('sFCPOAplCertificate');
-        return is_file($this->fcpoGetCertDirPath() . $certificateFilename);
+
+        if (!$this->fcpoIsValidAplFilename($certificateFilename)) {
+            return false;
+        }
+
+        return is_file($this->fcpoGetDataFilePath('cert', $certificateFilename));
+    }
+
+    /**
+     * Checks if the given name can be used as filename for the Apple Pay
+     * certificate or key inside the cert directory
+     *
+     * @param mixed $sFilename
+     * @return bool
+     */
+    public function fcpoIsValidAplFilename(mixed $sFilename): bool
+    {
+        if (!is_string($sFilename)) {
+            return false;
+        }
+
+        return (bool)preg_match('/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.(pem|crt|cer|key|key\.pw)$/i', $sFilename);
     }
 
     /**
@@ -398,7 +420,95 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
      */
     public function fcpoGetCertDirPath(): string
     {
-        return $this->getModulePath('fcpayone') . 'cert/';
+        return $this->fcpoGetDataDirPath() . 'cert/';
+    }
+
+    /**
+     * Returns the directory for files of the module which have to be kept
+     * outside of the module directory (not replaced by updates, not reachable from the web)
+     *
+     * @return string
+     */
+    public function fcpoGetDataDirPath(): string
+    {
+        $oFacts = new Facts();
+
+        return $oFacts->getShopRootPath() . '/var/fcpayone/';
+    }
+
+    /**
+     * Returns the path of a file in a sub directory of the data directory.
+     * Files of older module versions are moved there from the module directory on first access.
+     *
+     * @param string $sDirName  cert or mandates
+     * @param string $sFilename plain filename without path
+     * @return string
+     */
+    public function fcpoGetDataFilePath(string $sDirName, string $sFilename): string
+    {
+        $sDir = $this->fcpoGetDataDirPath() . $sDirName . '/';
+        $sPath = $sDir . $sFilename;
+
+        $sOldPath = rtrim($this->getModulePath('fcpayone'), '/') . '/' . $sDirName . '/' . $sFilename;
+        if (!is_file($sPath) && is_file($sOldPath)) {
+            $this->fcpoCreateDataDir($sDir);
+            rename($sOldPath, $sPath);
+            chmod($sPath, 0600);
+        }
+
+        return $sPath;
+    }
+
+    /**
+     * Creates the given data directory if it does not exist yet
+     *
+     * @param string $sDir
+     * @return void
+     */
+    public function fcpoCreateDataDir(string $sDir): void
+    {
+        if (!is_dir($sDir)) {
+            mkdir($sDir, 0700, true);
+        }
+    }
+
+    /**
+     * Returns the secret of this shop installation, used to sign data stored by the module.
+     * It is created on first use.
+     *
+     * @return string
+     * @throws Exception
+     */
+    public function fcpoGetSecret(): string
+    {
+        $sDir = $this->fcpoGetDataDirPath();
+        $sFile = $sDir . 'secret';
+
+        if (!is_file($sFile)) {
+            $this->fcpoCreateDataDir($sDir);
+            // mode x only creates the file if it does not exist, so parallel requests keep the same secret
+            $oFile = @fopen($sFile, 'x');
+            if ($oFile) {
+                fwrite($oFile, bin2hex(random_bytes(32)));
+                fclose($oFile);
+                chmod($sFile, 0600);
+            }
+        }
+
+        return trim((string)file_get_contents($sFile));
+    }
+
+    /**
+     * Returns the token for calling the status forwarding for the given status message
+     * from the shop itself (transaction status handler and the transaction log in admin)
+     *
+     * @param string $sStatusmessageId
+     * @return string
+     * @throws Exception
+     */
+    public function fcpoGetForwardToken(string $sStatusmessageId): string
+    {
+        return hash_hmac('sha256', 'statusforward:' . $sStatusmessageId, $this->fcpoGetSecret());
     }
 
     /**

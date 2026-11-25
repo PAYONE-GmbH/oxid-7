@@ -638,4 +638,42 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
 
         $this->assertEquals('someAddressId', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetExistingPayPalAddressId', [$aMockResponse]));
     }
+
+    public function testFcpoCreateUserByResponse_CreatesNewGuest()
+    {
+        $oMockUser = $this->getMockBuilder(User::class)
+            ->setMethods(['load', 'save', 'createUser', 'addToGroup', 'fcpoUnsetGroups'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockUser->expects($this->never())->method('load');
+        $oMockUser->expects($this->never())->method('save');
+        $oMockUser->expects($this->once())->method('createUser')->willReturn(true);
+        $oMockUser->expects($this->once())->method('addToGroup')->with('oxidnotyetordered');
+
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByUserName', '_fcpoGetIdByCode', '_fcpoGetSal'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->expects($this->never())->method('_fcpoGetIdByUserName');
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturn('someCountryId');
+        $oFcPayOneOrderView->method('_fcpoGetSal')->willReturn('MR');
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('getFactoryObject')->willReturn($oMockUser);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturn(PayPal::PPE_V2_EXPRESS);
+        $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
+
+        $aResponse = [
+            'add_paydata[email]' => 'guest@example.com',
+            'add_paydata[shipping_firstname]' => 'Some',
+            'add_paydata[shipping_lastname]' => 'Guest',
+            'add_paydata[shipping_street]' => 'Somestreet 1',
+            'add_paydata[shipping_city]' => 'Somecity',
+            'add_paydata[shipping_zip]' => '12345',
+            'add_paydata[shipping_country]' => 'DE',
+        ];
+
+        $oUser = $this->invokeMethod($oFcPayOneOrderView, '_fcpoCreateUserByResponse', [$aResponse]);
+
+        $this->assertSame($oMockUser, $oUser);
+        $this->assertEquals('guest@example.com', $oUser->oxuser__oxusername->value);
+    }
 }

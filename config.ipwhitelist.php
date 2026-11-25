@@ -29,13 +29,14 @@ $aWhitelist = [
     '185.60.20.*',
     '213.178.72.196',
     '213.178.72.197',
-    '217.70.200.*',
-    '192.168.*.*'
+    '217.70.200.*'
 ];
 
 /**
- * If plugin is used in a loadbalanced setup, you need to define ips
- * which are allowed to forward from. If not set, no call will go through this param.
- * It's recommended that no ranges will be used here
+ * If plugin is used in a loadbalanced setup, you need to define the ips of your own
+ * proxies / load balancers here (the address the shop sees as REMOTE_ADDR).
+ * Only for requests coming from these ips the header X-Forwarded-For is evaluated,
+ * the sender ip taken from it has to match $aWhitelist.
+ * If not set, the header is ignored. Ranges / wildcards are not supported here.
  */
 $aWhitelistForwarded = [];

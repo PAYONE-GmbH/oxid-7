@@ -86,7 +86,7 @@ class FcPoPopUpContent extends BaseModel
         $this->_sUrl = $this->_fcpoParseRequest($sResource, $sUrl);
         $this->_blUseLogin = $blUseLogin;
         $this->_blPdfHeader = $blPdfHeader;
-        $this->_sDuration = $sDuration;
+        $this->_sDuration = (string)(int)$sDuration;
     }
 
     /**
@@ -107,6 +107,8 @@ class FcPoPopUpContent extends BaseModel
         curl_setopt($resCurl, CURLOPT_URL, $sUrl);
         curl_setopt($resCurl, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($resCurl, CURLOPT_FOLLOWLOCATION, true);
+        curl_setopt($resCurl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+        curl_setopt($resCurl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
 
         if ($this->_blUseLogin) {
             $aCredentials = $this->_fcpoGetPayolutionCredentials();
@@ -207,12 +209,28 @@ class FcPoPopUpContent extends BaseModel
 
         switch ($aMetaRequest['type']) {
             case 'regexp':
-                return preg_match($aMetaRequest['meta'], $sUrl) ? $sUrl : '';
+                if (!preg_match($aMetaRequest['meta'], $sUrl)) {
+                    return '';
+                }
+                return $this->_fcpoIsCreditInformationUrlOfSession($sUrl) ? $sUrl : '';
             case 'url':
                 return ($aMetaRequest['meta'] == $sUrl) ? $sUrl : '';
         }
 
         return '';
+    }
+
+    /**
+     * Checks if the url was delivered to the current session by the installment calculation
+     *
+     * @param string $sUrl
+     * @return bool
+     */
+    protected function _fcpoIsCreditInformationUrlOfSession(string $sUrl): bool
+    {
+        $aUrls = $this->_oFcPoHelper->fcpoGetSessionVariable('fcpoUnzerCreditInfoUrls');
+
+        return is_array($aUrls) && in_array($sUrl, $aUrls, true);
     }
 
 }

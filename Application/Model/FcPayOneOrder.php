@@ -430,6 +430,24 @@ class FcPayOneOrder extends FcPayOneOrder_parent
     }
 
     /**
+     * On the return from a payment provider the delivery address hash is not part of the
+     * success url (length limit), it is taken from session instead
+     *
+     * @param User $oUser
+     * @return int
+     */
+    public function validateDeliveryAddress($oUser)
+    {
+        $sRequestMD5 = $this->_oFcPoHelper->fcpoGetRequestParameter('sDeliveryAddressMD5');
+        $blIsSuccessReturn = (bool)$this->_oFcPoHelper->fcpoGetRequestParameter('fcposuccess');
+        if ($blIsSuccessReturn && empty($sRequestMD5)) {
+            $_GET['sDeliveryAddressMD5'] = (string)$this->_oFcPoHelper->fcpoGetSessionVariable('fcpoDeliveryAddressMD5');
+        }
+
+        return parent::validateDeliveryAddress($oUser);
+    }
+
+    /**
      *
      * @param bool $blSaveAfterRedirect
      * @param Basket $oBasket
@@ -528,13 +546,29 @@ class FcPayOneOrder extends FcPayOneOrder_parent
                 ->setParameter('sSessionId', $sSessionId);
         }
 
-        $sSerializedShadowBasket = $oQuery->execute()->fetchOne();
+        $sStoredShadowBasket = (string)$oQuery->execute()->fetchOne();
 
-        if ($sSerializedShadowBasket) {
-            $oShadowBasket = unserialize(base64_decode($sSerializedShadowBasket));
+        // stored as <signature>:<serialized basket>, only baskets written by the module itself are restored
+        $aParts = explode(':', $sStoredShadowBasket, 2);
+        if (count($aParts) === 2 && hash_equals($this->_fcpoGetShadowBasketSignature($aParts[1]), $aParts[0])) {
+            $oShadowBasket = unserialize(base64_decode($aParts[1]));
         }
 
         return $oShadowBasket;
+    }
+
+    /**
+     * Returns the signature of a serialized shadow basket
+     *
+     * @param string $sSerializedBasket
+     * @return string
+     * @throws Exception
+     */
+    protected function _fcpoGetShadowBasketSignature(string $sSerializedBasket): string
+    {
+        $oViewConf = oxNew(ViewConfig::class);
+
+        return hash_hmac('sha256', $sSerializedBasket, $oViewConf->fcpoGetSecret());
     }
 
     /**
@@ -544,7 +578,7 @@ class FcPayOneOrder extends FcPayOneOrder_parent
      * @param Basket $oShadowBasket
      * @return bool
      */
-    protected function _fcpoCompareBaskets(Basket $oBasket, Basket $oShadowBasket): bool
+    protected function _fcpoCompareBaskets(Basket $oBasket, mixed $oShadowBasket): bool
     {
         $blGeneralCheck = (
             $oShadowBasket instanceof Basket &&
@@ -708,10 +742,21 @@ class FcPayOneOrder extends FcPayOneOrder_parent
     protected function _fcpoCheckRefNr(): string
     {
         $oPORequest = $this->_oFcPoHelper->getFactoryObject(FcPoRequest::class);
-        $sSessRefNr = $oPORequest->getRefNr(null, true);
-        $sRequestRefNr = $this->_oFcPoHelper->fcpoGetRequestParameter('refnr');
+        $sSessRefNr = (string)$oPORequest->getRefNr(null, true);
+        $sRequestRefNr = (string)$this->_oFcPoHelper->fcpoGetRequestParameter('refnr');
 
-        $blValid = ($sRequestRefNr == $sSessRefNr);
+        $sSessToken = (string)$this->_oFcPoHelper->fcpoGetSessionVariable('fcpoSuccessToken');
+        $sRequestToken = (string)$this->_oFcPoHelper->fcpoGetRequestParameter('fcpotoken');
+
+        $blValid = (
+            $sSessRefNr !== '' &&
+            $sRequestRefNr === $sSessRefNr &&
+            $sSessToken !== '' &&
+            hash_equals($sSessToken, $sRequestToken)
+        );
+
+        // the token is only valid for one return
+        $this->_oFcPoHelper->fcpoDeleteSessionVariable('fcpoSuccessToken');
 
         if ($blValid) return '';
 
@@ -2114,10 +2159,11 @@ class FcPayOneOrder extends FcPayOneOrder_parent
         ";
 
         $oSession = $this->_oFcPoHelper->fcpoGetSession();
+        $sSerializedBasket = base64_encode(serialize($oSession->getBasket()));
         $this->_oFcPoDb->executeStatement($sQuery, [
             'sSessionId' => $oSession->getId(),
             'sOrderId' => null,
-            'sBasket' => base64_encode(serialize($oSession->getBasket())),
+            'sBasket' => $this->_fcpoGetShadowBasketSignature($sSerializedBasket) . ':' . $sSerializedBasket,
             'sChecked' => null
         ]);
     }

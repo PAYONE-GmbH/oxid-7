@@ -388,7 +388,7 @@ class FcPayOneOrder extends FcPayOneAdminDetails
             $sFilename = $oOrder->fcpoGetMandateFilename();
 
             if ($sFilename) {
-                $sPath = VENDOR_PATH . 'payone-gmbh/oxid-7/mandates/' . $sFilename;
+                $sPath = $this->getViewConfig()->fcpoGetDataFilePath('mandates', basename($sFilename));
 
                 if (!$this->_oFcPoHelper->fcpoFileExists($sPath)) {
                     $this->_redownloadMandate($sFilename);

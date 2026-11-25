@@ -1921,4 +1921,134 @@ class FcPayOneOrderTest extends FcBaseUnitTestCase
 
         $this->assertEquals(true, $this->invokeMethod($oFcPayOneOrder, '_fcpoGetAppointedError'));
     }
+
+    /**
+     * Data provider for testFcpoCheckRefNr_Token
+     *
+     * @return array
+     */
+    public function provideSuccessReturns()
+    {
+        return [
+            'valid' => ['someRefNr', 'someRefNr', 'someToken', 'someToken', ''],
+            'wrong token' => ['someRefNr', 'someRefNr', 'someToken', 'otherToken', 'someTranslatedString'],
+            'missing token' => ['someRefNr', 'someRefNr', 'someToken', null, 'someTranslatedString'],
+            'no token in session' => ['someRefNr', 'someRefNr', null, '', 'someTranslatedString'],
+            'wrong refnr' => ['someRefNr', 'otherRefNr', 'someToken', 'someToken', 'someTranslatedString'],
+            'refnr compared strictly' => ['10', '010', 'someToken', 'someToken', 'someTranslatedString'],
+            'no refnr in session' => ['', '', 'someToken', 'someToken', 'someTranslatedString'],
+        ];
+    }
+
+    /**
+     * @dataProvider provideSuccessReturns
+     */
+    public function testFcpoCheckRefNr_Token($sSessRefNr, $sRequestRefNr, $sSessToken, $sRequestToken, $sExpected)
+    {
+        $oMockRequest = $this->getMockBuilder(FcPoRequest::class)
+            ->setMethods(['getRefNr'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockRequest->method('getRefNr')->willReturn($sSessRefNr);
+
+        $oMockLang = $this->getMockBuilder(Language::class)
+            ->setMethods(['translateString'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockLang->method('translateString')->willReturn('someTranslatedString');
+
+        $aDeleted = [];
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('getFactoryObject')->willReturn($oMockRequest);
+        $oFcPoHelper->method('fcpoGetLang')->willReturn($oMockLang);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturnMap([['fcpoSuccessToken', $sSessToken]]);
+        $oFcPoHelper->method('fcpoGetRequestParameter')->willReturnMap([
+            ['refnr', $sRequestRefNr],
+            ['fcpotoken', $sRequestToken],
+        ]);
+        $oFcPoHelper->method('fcpoDeleteSessionVariable')->willReturnCallback(function ($sName) use (&$aDeleted) {
+            $aDeleted[] = $sName;
+        });
+
+        $oFcPayOneOrder = new FcPayOneOrder();
+        $this->invokeSetAttribute($oFcPayOneOrder, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->assertEquals($sExpected, $this->invokeMethod($oFcPayOneOrder, '_fcpoCheckRefNr'));
+        $this->assertContains('fcpoSuccessToken', $aDeleted);
+    }
+
+    public function testFcpoShadowBasket_Signed()
+    {
+        $sSessionId = 'fcpoTestSession' . bin2hex(random_bytes(4));
+        $oDb = DatabaseProvider::getDb();
+
+        $oMockSession = $this->getMockBuilder(Session::class)
+            ->setMethods(['getId', 'getBasket'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockSession->method('getId')->willReturn($sSessionId);
+        $oMockSession->method('getBasket')->willReturn(oxNew(Basket::class));
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSession')->willReturn($oMockSession);
+
+        $oFcPayOneOrder = new FcPayOneOrder();
+        $this->invokeSetAttribute($oFcPayOneOrder, '_oFcPoHelper', $oFcPoHelper);
+
+        $oFcPayOneOrder->fcpoCreateShadowBasket();
+        $sStored = $oDb->getOne("SELECT FCPOBASKET FROM fcposhadowbasket WHERE FCPOSESSIONID = " . $oDb->quote($sSessionId));
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}:/', $sStored);
+        $this->assertInstanceOf(Basket::class, $oFcPayOneOrder->fcpoGetShadowBasket());
+
+        // a basket which was not written by the module is not restored
+        $sUnsigned = base64_encode(serialize(oxNew(Basket::class)));
+        $oDb->execute("UPDATE fcposhadowbasket SET FCPOBASKET = " . $oDb->quote($sUnsigned) . " WHERE FCPOSESSIONID = " . $oDb->quote($sSessionId));
+        $this->assertFalse($oFcPayOneOrder->fcpoGetShadowBasket());
+
+        $sTampered = str_repeat('0', 64) . ':' . $sUnsigned;
+        $oDb->execute("UPDATE fcposhadowbasket SET FCPOBASKET = " . $oDb->quote($sTampered) . " WHERE FCPOSESSIONID = " . $oDb->quote($sSessionId));
+        $this->assertFalse($oFcPayOneOrder->fcpoGetShadowBasket());
+
+        $oDb->execute("DELETE FROM fcposhadowbasket WHERE FCPOSESSIONID = " . $oDb->quote($sSessionId));
+    }
+
+    public function testFcpoCompareBaskets_NoShadowBasket()
+    {
+        $oFcPayOneOrder = new FcPayOneOrder();
+
+        $this->assertFalse($this->invokeMethod($oFcPayOneOrder, '_fcpoCompareBaskets', [oxNew(Basket::class), false]));
+    }
+
+    public function testValidateDeliveryAddress_FromSession()
+    {
+        unset($_GET['sDeliveryAddressMD5']);
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetRequestParameter')->willReturnMap([
+            ['sDeliveryAddressMD5', null],
+            ['fcposuccess', '1'],
+        ]);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturnMap([['fcpoDeliveryAddressMD5', 'someSessionMD5']]);
+
+        $oFcPayOneOrder = new FcPayOneOrder();
+        $this->invokeSetAttribute($oFcPayOneOrder, '_oFcPoHelper', $oFcPoHelper);
+
+        $oFcPayOneOrder->validateDeliveryAddress(oxNew(User::class));
+
+        $this->assertEquals('someSessionMD5', $_GET['sDeliveryAddressMD5']);
+        unset($_GET['sDeliveryAddressMD5']);
+    }
+
+    public function testValidateDeliveryAddress_NoSuccessReturn()
+    {
+        unset($_GET['sDeliveryAddressMD5']);
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetRequestParameter')->willReturn(null);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturn('someSessionMD5');
+
+        $oFcPayOneOrder = new FcPayOneOrder();
+        $this->invokeSetAttribute($oFcPayOneOrder, '_oFcPoHelper', $oFcPoHelper);
+
+        $oFcPayOneOrder->validateDeliveryAddress(oxNew(User::class));
+
+        $this->assertArrayNotHasKey('sDeliveryAddressMD5', $_GET);
+    }
 }

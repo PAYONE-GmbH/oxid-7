@@ -240,4 +240,175 @@ class FcPayOneViewConfTest extends FcBaseUnitTestCase
         UtilsObject::resetClassInstances();
         FcPayonePaymentHelper::destroyInstance();
     }
+
+    /**
+     * Data provider for testFcpoIsValidAplFilename
+     *
+     * @return array
+     */
+    public function provideAplFilenames()
+    {
+        return [
+            'certificate pem' => ['merchant_id.pem', true],
+            'certificate crt' => ['merchant-id.crt', true],
+            'certificate cer' => ['MerchantId.CER', true],
+            'key' => ['merchant_id.key', true],
+            'key with password' => ['merchant_id.key.pw', true],
+            'multiple dots' => ['merchant.id.2024.key', true],
+            'pw without key' => ['merchant_id.pw', false],
+            'pw after other extension' => ['merchant_id.php.pw', false],
+            'other extension' => ['merchant_id.php', false],
+            'extension appended' => ['merchant_id.key.php', false],
+            'without extension' => ['merchant_id', false],
+            'sub directory' => ['sub/merchant_id.key', false],
+            'parent directory' => ['../merchant_id.key', false],
+            'leading dot' => ['.merchant_id.key', false],
+            'space' => ['merchant id.key', false],
+            'empty' => ['', false],
+            'null' => [null, false],
+        ];
+    }
+
+    /**
+     * @dataProvider provideAplFilenames
+     */
+    public function testFcpoIsValidAplFilename($mFilename, $blExpected)
+    {
+        $oFcPayOneViewConf = oxNew(FcPayOneViewConf::class);
+
+        $this->assertSame($blExpected, $oFcPayOneViewConf->fcpoIsValidAplFilename($mFilename));
+    }
+
+    public function testFcpoCertificateExists_InvalidFilename()
+    {
+        $oMockConfig = $this->getMockBuilder(\OxidEsales\Eshop\Core\Config::class)
+            ->setMethods(['getConfigParam'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockConfig->method('getConfigParam')->willReturn('../../../source/config.inc.php');
+
+        $oFcPayOneViewConf = $this->getMockBuilder(FcPayOneViewConf::class)
+            ->setMethods(['fcpoGetDataFilePath'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneViewConf->expects($this->never())->method('fcpoGetDataFilePath');
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
+        $this->invokeSetAttribute($oFcPayOneViewConf, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->assertFalse($oFcPayOneViewConf->fcpoCertificateExists());
+    }
+
+    public function testFcpoGetDataDirPath()
+    {
+        $oFcPayOneViewConf = oxNew(FcPayOneViewConf::class);
+        $oFacts = new \OxidEsales\Facts\Facts();
+
+        $this->assertEquals($oFacts->getShopRootPath() . '/var/fcpayone/', $oFcPayOneViewConf->fcpoGetDataDirPath());
+        $this->assertEquals($oFacts->getShopRootPath() . '/var/fcpayone/cert/', $oFcPayOneViewConf->fcpoGetCertDirPath());
+    }
+
+    public function testFcpoGetDataFilePath_MovesOldFile()
+    {
+        $sTmpDir = $this->_fcpoGetTmpDir();
+        mkdir($sTmpDir . 'module/mandates', 0700, true);
+        file_put_contents($sTmpDir . 'module/mandates/someMandate.pdf', 'someContent');
+
+        $oFcPayOneViewConf = $this->_fcpoGetViewConfWithDirs($sTmpDir);
+        $sPath = $oFcPayOneViewConf->fcpoGetDataFilePath('mandates', 'someMandate.pdf');
+
+        $this->assertEquals($sTmpDir . 'data/mandates/someMandate.pdf', $sPath);
+        $this->assertFileExists($sPath);
+        $this->assertFileDoesNotExist($sTmpDir . 'module/mandates/someMandate.pdf');
+        $this->assertEquals('0600', substr(sprintf('%o', fileperms($sPath)), -4));
+        $this->assertEquals('0700', substr(sprintf('%o', fileperms($sTmpDir . 'data/mandates')), -4));
+
+        $this->_fcpoRemoveDir($sTmpDir);
+    }
+
+    public function testFcpoGetDataFilePath_NoOldFile()
+    {
+        $sTmpDir = $this->_fcpoGetTmpDir();
+
+        $oFcPayOneViewConf = $this->_fcpoGetViewConfWithDirs($sTmpDir);
+        $sPath = $oFcPayOneViewConf->fcpoGetDataFilePath('cert', 'merchant_id.pem');
+
+        $this->assertEquals($sTmpDir . 'data/cert/merchant_id.pem', $sPath);
+        $this->assertDirectoryDoesNotExist($sTmpDir . 'data/cert');
+
+        $this->_fcpoRemoveDir($sTmpDir);
+    }
+
+    public function testFcpoGetSecret()
+    {
+        $sTmpDir = $this->_fcpoGetTmpDir();
+
+        $oFcPayOneViewConf = $this->_fcpoGetViewConfWithDirs($sTmpDir);
+        $sSecret = $oFcPayOneViewConf->fcpoGetSecret();
+
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $sSecret);
+        $this->assertEquals('0600', substr(sprintf('%o', fileperms($sTmpDir . 'data/secret')), -4));
+        $this->assertEquals($sSecret, $oFcPayOneViewConf->fcpoGetSecret());
+
+        $this->_fcpoRemoveDir($sTmpDir);
+    }
+
+    public function testFcpoGetForwardToken()
+    {
+        $oFcPayOneViewConf = $this->getMockBuilder(FcPayOneViewConf::class)
+            ->setMethods(['fcpoGetSecret'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneViewConf->method('fcpoGetSecret')->willReturn('someSecret');
+
+        $sExpected = hash_hmac('sha256', 'statusforward:someStatusmessageId', 'someSecret');
+        $this->assertEquals($sExpected, $oFcPayOneViewConf->fcpoGetForwardToken('someStatusmessageId'));
+        $this->assertNotEquals($sExpected, $oFcPayOneViewConf->fcpoGetForwardToken('otherStatusmessageId'));
+    }
+
+    /**
+     * Returns a view config which uses directories below the given temp directory
+     *
+     * @param string $sTmpDir
+     * @return FcPayOneViewConf
+     */
+    protected function _fcpoGetViewConfWithDirs($sTmpDir)
+    {
+        $oFcPayOneViewConf = $this->getMockBuilder(FcPayOneViewConf::class)
+            ->setMethods(['fcpoGetDataDirPath', 'getModulePath'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneViewConf->method('fcpoGetDataDirPath')->willReturn($sTmpDir . 'data/');
+        $oFcPayOneViewConf->method('getModulePath')->willReturn($sTmpDir . 'module/');
+
+        return $oFcPayOneViewConf;
+    }
+
+    /**
+     * @return string
+     */
+    protected function _fcpoGetTmpDir()
+    {
+        $sTmpDir = sys_get_temp_dir() . '/fcpo_test_' . bin2hex(random_bytes(8)) . '/';
+        mkdir($sTmpDir, 0700);
+
+        return $sTmpDir;
+    }
+
+    /**
+     * @param string $sDir
+     * @return void
+     */
+    protected function _fcpoRemoveDir($sDir)
+    {
+        $oFiles = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($sDir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($oFiles as $oFile) {
+            if ($oFile->isDir()) {
+                rmdir($oFile->getPathname());
+            } else {
+                unlink($oFile->getPathname());
+            }
+        }
+        rmdir($sDir);
+    }
 }

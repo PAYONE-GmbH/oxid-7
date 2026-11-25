@@ -66,7 +66,6 @@ class FcPayOneUserView extends FcPayOneUserView_parent
         $mReturn = false;
         $sMessage = $this->_oFcPoHelper->fcpoGetRequestParameter('fcpoerror');
         if ($sMessage) {
-            $sMessage = urldecode($sMessage);
             $mReturn = $sMessage;
         }
 

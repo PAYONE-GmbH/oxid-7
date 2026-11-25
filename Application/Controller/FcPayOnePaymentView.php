@@ -1113,8 +1113,15 @@ class FcPayOnePaymentView extends FcPayOnePaymentView_parent
      */
     protected function _fcpoCheckSecInvoiceRemoval(): void
     {
+        $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
+        // secure invoice is processed by its own PAYONE portal
+        $blPortalConfigured = (
+            $oConfig->getConfigParam('sFCPOSecinvoicePortalId') &&
+            $oConfig->getConfigParam('sFCPOSecinvoicePortalKey')
+        );
+
         $blshowshipaddress = $this->_oFcPoHelper->fcpoGetSessionVariable('blshowshipaddress');
-        if ($blshowshipaddress == 1) {
+        if ($blshowshipaddress == 1 || !$blPortalConfigured) {
             $this->_fcpoRemovePaymentFromFrontend('fcpo_secinvoice');
         }
     }
@@ -1126,13 +1133,20 @@ class FcPayOnePaymentView extends FcPayOnePaymentView_parent
      */
     protected function _fcpoCheckBNPLRemoval(): void
     {
+        $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
+        // the BNPL payments are processed by their own PAYONE portal
+        $blPortalConfigured = (
+            $oConfig->getConfigParam('sFCPOPLPortalId') &&
+            $oConfig->getConfigParam('sFCPOPLPortalKey')
+        );
+
         $oUser = $this->getUser();
         $blIsB2B = $oUser->oxuser__oxcompany->value != '';
 
         $blshowshipaddress = $this->_oFcPoHelper->fcpoGetSessionVariable('blshowshipaddress');
-        $blDiffShippingAllowed = $this->_oFcPoHelper->fcpoGetConfig()->getConfigParam('blFCPOPLAllowDiffAddress');
+        $blDiffShippingAllowed = $oConfig->getConfigParam('blFCPOPLAllowDiffAddress');
 
-        if ((!$blDiffShippingAllowed && $blshowshipaddress == 1)) {
+        if (!$blPortalConfigured || (!$blDiffShippingAllowed && $blshowshipaddress == 1)) {
             $this->_fcpoRemovePaymentFromFrontend('fcpopl_secinvoice');
             $this->_fcpoRemovePaymentFromFrontend('fcpopl_secinstallment');
             $this->_fcpoRemovePaymentFromFrontend('fcpopl_secdebitnote');
@@ -2844,6 +2858,15 @@ class FcPayOnePaymentView extends FcPayOnePaymentView_parent
             // check search pattern to receive month of current installment detail
         }
         krsort($this->_aInstallmentCalculation);
+
+        // remember the delivered credit information urls, only these can be loaded via the popup action
+        $aCreditInfoUrls = [];
+        foreach ($this->_aInstallmentCalculation as $aInstallment) {
+            if (!empty($aInstallment['StandardCreditInformationUrl'])) {
+                $aCreditInfoUrls[] = $aInstallment['StandardCreditInformationUrl'];
+            }
+        }
+        $this->_oFcPoHelper->fcpoSetSessionVariable('fcpoUnzerCreditInfoUrls', $aCreditInfoUrls);
     }
 
     /**
@@ -3191,7 +3214,7 @@ class FcPayOnePaymentView extends FcPayOnePaymentView_parent
         $aUserFlags = $oUser->fcpoGetFlagsOfUser();
         foreach ($aUserFlags as $oUserFlag) {
             if (!$oUserFlag->fcpoGetIsActive()) continue;
-            $sCustomerMessage = $this->getPaymentErrorText();
+            $sCustomerMessage = (string)$this->getPaymentErrorText();
             $sMessage = $oUserFlag->fcpoGetTranslatedMessage($sCustomerMessage);
             if ($sMessage) {
                 $aMessages[] = $sMessage;

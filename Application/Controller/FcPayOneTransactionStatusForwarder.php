@@ -21,6 +21,7 @@
 namespace Fatchip\PayOne\Application\Controller;
 
 use Exception;
+use OxidEsales\Eshop\Core\ViewConfig;
 
 set_time_limit(0);
 ini_set('memory_limit', '1024M');
@@ -100,8 +101,8 @@ class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
     {
         parent::__construct();
         try {
-            $this->_isJobAlreadyRunning();
             $this->_isKeyValid();
+            $this->_isJobAlreadyRunning();
             $this->_setJobState(self::STATE_STARTING);
             $this->_forwardRequests();
             $this->_setJobState(self::STATE_FINISHED);
@@ -149,10 +150,69 @@ class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
      */
     protected function _getProcessFilePath(): string
     {
-        $sTmpPath = dirname(__FILE__) . "/../../";
+        $oViewConf = oxNew(ViewConfig::class);
+        $sTmpPath = $oViewConf->fcpoGetDataDirPath();
+        $oViewConf->fcpoCreateDataDir($sTmpPath);
         $sFile = "forwardprocess.txt";
 
         return $sTmpPath . $sFile;
+    }
+
+    /**
+     * Calls for a single status message are only made by the shop itself (transaction status handler,
+     * transaction log in admin) and are signed with a token for this message.
+     * Calls for the whole queue (cronjob) need the key like before.
+     *
+     * @return void
+     * @throws Exception
+     */
+    protected function _isKeyValid(): void
+    {
+        if ($this->_isCommandLineCall()) {
+            return;
+        }
+
+        $sStatusmessageId = $this->_getPostedStatusmessageId();
+        if ($sStatusmessageId === '') {
+            parent::_isKeyValid();
+            return;
+        }
+
+        $oViewConf = oxNew(ViewConfig::class);
+
+        if (!hash_equals($oViewConf->fcpoGetForwardToken($sStatusmessageId), $this->_getPostedToken())) {
+            throw new Exception('Invalid key!');
+        }
+    }
+
+    /**
+     * Returns the token of the request
+     *
+     * @return string
+     */
+    protected function _getPostedToken(): string
+    {
+        return (string)filter_input(INPUT_POST, 'token');
+    }
+
+    /**
+     * The key for a run of the whole queue may also be passed as GET parameter (cronjob url)
+     *
+     * @return string
+     */
+    protected function _getPostedKey(): string
+    {
+        return $this->fcGetPostParam('key');
+    }
+
+    /**
+     * Returns the status message id of the request
+     *
+     * @return string
+     */
+    protected function _getPostedStatusmessageId(): string
+    {
+        return (string)filter_input(INPUT_POST, 'statusmessageid');
     }
 
     /**
@@ -232,7 +292,7 @@ class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
                 ->from('fcpostatusforwardqueue')
                 ->where('FCFULFILLED = 0');
 
-            $sLimitStatusmessageId = $this->fcGetPostParam('statusmessageid');
+            $sLimitStatusmessageId = $this->_getPostedStatusmessageId();
             if ($sLimitStatusmessageId !== '' && $sLimitStatusmessageId !== '0') {
                 $this->_createMissingQueueEntries($sLimitStatusmessageId);
                 $oQuery
@@ -370,8 +430,8 @@ class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
             $oCurl = curl_init($sUrl);
             curl_setopt($oCurl, CURLOPT_POST, 1);
             curl_setopt($oCurl, CURLOPT_POSTFIELDS, $sParams);
-            curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, false);
+            curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, 2);
             curl_setopt($oCurl, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($oCurl, CURLOPT_TIMEOUT, $iTimeout);
 

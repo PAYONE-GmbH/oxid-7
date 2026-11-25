@@ -5,7 +5,6 @@ namespace Fatchip\PayOne\Tests\Unit\Application\Controller\Admin;
 use Doctrine\DBAL\Connection;
 use Fatchip\PayOne\Application\Controller\Admin\FcPayOneMain;
 use Fatchip\PayOne\Application\Model\FcPoRatePay;
-use Fatchip\PayOne\FcCheckChecksum;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use Fatchip\PayOne\Tests\Unit\FcBaseUnitTestCase;
 use OxidEsales\Eshop\Application\Model\Country;
@@ -139,8 +138,8 @@ class FcPayOneMainTest extends FcBaseUnitTestCase
 
         $aConfVars = [];
         $aConfVars['sFCPOApprovalText'] = 'VarValue';
-        $aConfVars['sFCPOAplCertificate'] = 'VarValue';
-        $aConfVars['sFCPOAplKey'] = 'VarValue';
+        $aConfVars['sFCPOAplCertificate'] = 'merchant_id.pem';
+        $aConfVars['sFCPOAplKey'] = 'merchant_id.key.pw';
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
         $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
@@ -271,20 +270,83 @@ class FcPayOneMainTest extends FcBaseUnitTestCase
         $this->assertEquals($sExpect, $oFcPayOneMain->fcGetAdminSeparator());
     }
 
-    public function testFcpoGetCheckSumResult()
+    public function testSave_InvalidAplFilename()
     {
-        $oFcPayOneMain = new FcPayOneMain();
-
-        $oMockScript = $this->getMockBuilder(FcCheckChecksum::class)
-            ->setMethods(['checkChecksumXml'])
+        $oFcPayOneMain = $this->getMockBuilder(FcPayOneMain::class)
+            ->setMethods([
+                '_fcpoCheckAndAddLogos',
+                '_handlePayPalExpressLogos',
+                'handleApplePayCredentials',
+                '_fcpoInsertProfiles',
+                '_fcpoCheckAndAddRatePayProfile',
+                '_fcpoLoadConfigs',
+                '_fcpoValidateData',
+                '_fcpoAddConfigError'])
             ->disableOriginalConstructor()->getMock();
-        $oMockScript->method('checkChecksumXml')->willReturn('someValue');
+        $oFcPayOneMain->method('_fcpoValidateData')->willReturn(true);
+        $oFcPayOneMain->expects($this->never())->method('handleApplePayCredentials');
+        $oFcPayOneMain->expects($this->once())
+            ->method('_fcpoAddConfigError')
+            ->with('FCPO_APPLE_PAY_FILENAME_INVALID');
+
+        $aSavedVars = [];
+        $oMockConfig = $this->getMockBuilder(Config::class)
+            ->setMethods(['saveShopConfVar', 'getShopId'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockConfig->method('saveShopConfVar')->willReturnCallback(function ($sType, $sName) use (&$aSavedVars) {
+            $aSavedVars[] = $sType . ':' . $sName;
+            return true;
+        });
+        $oMockConfig->method('getShopId')->willReturn('someShopId');
+
+        $aConfVars = [];
+        $aConfVars['sFCPOAplCertificate'] = '../../config.inc.php';
+        $aConfVars['sFCPOAplKey'] = 'merchant_id.key';
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
-        $oFcPoHelper->method('fcpoGetInstance')->willReturn($oMockScript);
+        $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
+        $oFcPoHelper->method('fcpoGetRequestParameter')->willReturn($aConfVars);
+        $oFcPoHelper->method('fcpoGetFiles')->willReturn([]);
         $this->invokeSetAttribute($oFcPayOneMain, '_oFcPoHelper', $oFcPoHelper);
 
-        $this->assertEquals('someValue', $this->invokeMethod($oFcPayOneMain, '_fcpoGetCheckSumResult'));
+        $oFcPayOneMain->save();
+
+        $this->assertNotContains('str:sFCPOAplCertificate', $aSavedVars);
+        $this->assertContains('str:sFCPOAplKey', $aSavedVars);
+    }
+
+    public function testSaveApplePayFile_InvalidFilename()
+    {
+        $oFcPayOneMain = $this->getMockBuilder(FcPayOneMain::class)
+            ->setMethods(['_fcpoAddConfigError'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneMain->expects($this->once())
+            ->method('_fcpoAddConfigError')
+            ->with('FCPO_APPLE_PAY_FILENAME_INVALID');
+
+        $aFileData = ['name' => 'merchant_id.pem', 'size' => 10, 'tmp_name' => '/tmp/doesnotexist'];
+        $this->invokeMethod($oFcPayOneMain, 'saveApplePayFile', [$aFileData, 'sub/merchant_id.pem', '/tmp/']);
+    }
+
+    public function testSaveApplePayTextKey_InvalidFilename()
+    {
+        $oFcPayOneMain = $this->getMockBuilder(FcPayOneMain::class)
+            ->setMethods(['_fcpoAddConfigError'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneMain->expects($this->once())
+            ->method('_fcpoAddConfigError')
+            ->with('FCPO_APPLE_PAY_FILENAME_INVALID');
+
+        $oMockConfig = $this->getMockBuilder(Config::class)
+            ->setMethods(['saveShopConfVar'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockConfig->expects($this->never())->method('saveShopConfVar');
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
+        $this->invokeSetAttribute($oFcPayOneMain, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->invokeMethod($oFcPayOneMain, 'saveApplePayTextKey', ['someKey', 'merchant_id.php', '/tmp/']);
     }
 
     /**

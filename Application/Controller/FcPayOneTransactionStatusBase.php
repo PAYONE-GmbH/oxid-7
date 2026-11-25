@@ -40,6 +40,13 @@ class FcPayOneTransactionStatusBase extends BaseController
     protected ?array $_aShopList = null;
 
     /**
+     * Ids of the shops the posted key belongs to
+     *
+     * @var array
+     */
+    protected array $_aKeyShopIds = [];
+
+    /**
      * @var string
      */
     protected string $_sLogFile = 'fcpo_message_forwarding.log';
@@ -95,28 +102,48 @@ class FcPayOneTransactionStatusBase extends BaseController
      */
     protected function _isKeyValid(): void
     {
-        if (defined('STDIN')) {
+        if ($this->_isCommandLineCall()) {
             return;
         }
 
-        $sKey = $this->fcGetPostParam('key');
+        $sKey = $this->_getPostedKey();
         if ($sKey === '' || $sKey === '0') {
             throw new Exception('Key missing!');
         }
 
-        $aKeys = [...array_values($this->_getConfigParams('sFCPOPortalKey')), ...array_values($this->_getConfigParams('sFCPOSecinvoicePortalKey')), ...array_values($this->_getConfigParams('sFCPOPLPortalKey'))];
-        $blValid = false;
-        foreach ($aKeys as $sConfigKey) {
-            if (md5((string)$sConfigKey) !== $sKey) {
-                continue;
+        // remember the shops the key belongs to, status messages may only change orders of these shops
+        $this->_aKeyShopIds = [];
+        foreach (['sFCPOPortalKey', 'sFCPOSecinvoicePortalKey', 'sFCPOPLPortalKey'] as $sParam) {
+            foreach ($this->_getConfigParams($sParam) as $sShopId => $sConfigKey) {
+                if (hash_equals(md5((string)$sConfigKey), $sKey)) {
+                    $this->_aKeyShopIds[] = (string)$sShopId;
+                }
             }
-            $blValid = true;
-            break;
         }
 
-        if (!$blValid) {
+        if (empty($this->_aKeyShopIds)) {
             throw new Exception('Invalid key!');
         }
+    }
+
+    /**
+     * Returns the key of the request, it is only accepted as POST parameter
+     *
+     * @return string
+     */
+    protected function _getPostedKey(): string
+    {
+        return (string)filter_input(INPUT_POST, 'key');
+    }
+
+    /**
+     * Returns if the script is called from command line
+     *
+     * @return bool
+     */
+    protected function _isCommandLineCall(): bool
+    {
+        return defined('STDIN');
     }
 
     /**

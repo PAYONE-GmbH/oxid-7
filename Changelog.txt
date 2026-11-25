@@ -1,3 +1,26 @@
+==Unreleased==
+
+Changes
+
+* TransactionStatus: $aWhitelistForwarded in config.ipwhitelist.php now has to contain the IP addresses of your own proxies or load balancers (REMOTE_ADDR). The sender IP is then taken from the X-Forwarded-For header and checked against $aWhitelist. If you have entered PAYONE IPs in $aWhitelistForwarded, move them to $aWhitelist and enter the IPs of your proxies instead.
+* TransactionStatus: The range 192.168.*.* has been removed from $aWhitelist, only the PAYONE servers are allowed by default.
+* TransactionStatus forwarding: The TLS certificates of the forwarding targets are verified now.
+* TransactionStatus forwarding: The forwarding of a single status message (cl=FcPayOneTransactionStatusForwarder with statusmessageid) is only accepted from the shop itself. A cronjob call for the whole queue still needs the key.
+* Apple Pay: Certificate and key filenames have to end with .pem, .crt, .cer, .key or .key.pw and are always located in the cert directory of the module. Paths to other directories are no longer accepted. If such a path is configured, Apple Pay is not available until the filename of a file in the cert directory is entered.
+* SEPA mandate download: Guests can download the mandate of their order within the session of the order.
+* File storage: Apple Pay certificates and keys, SEPA mandates and the lock file of the status forwarding are stored in var/fcpayone/ in the shop root, so they are kept on module updates. Existing files are moved there from the module directory on first access. The web server needs write access to var/.
+* PayPal Express: If a guest account with the email of the PayPal account exists, a new guest account is created like in the regular guest checkout.
+* Redirect payments: The success URL contains a one-time token, the delivery address check uses the value stored in the session.
+* API log: The access key, bank and card data are shortened before they are logged.
+* Removed the unused file FcCheckChecksum.php and the checksum section of the configuration export.
+* Removed the unused file version.php, the module version is shown in the admin area.
+
+Bugfix(es)
+
+* Secure payments: PAYONE Secure Invoice and the BNPL payments (secure invoice, installment, direct debit) are only offered if their PAYONE portal ID and key are configured. Before, the payment page sent requests with an empty portal ID.
+* Requests: The module version (solution_version) is sent with every request, not only with the first one of a page call.
+* Consumerscore: Fixed the update of the user credit rating after a consumerscore request.
+
 ==1.5.3==
 
 Bugfix(es)

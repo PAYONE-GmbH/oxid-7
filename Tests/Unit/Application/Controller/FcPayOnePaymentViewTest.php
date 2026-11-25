@@ -4,7 +4,9 @@ namespace Fatchip\PayOne\Tests\Unit\Application\Controller;
 
 use Doctrine\DBAL\Connection;
 use Fatchip\PayOne\Application\Controller\FcPayOnePaymentView;
+use Fatchip\PayOne\Application\Model\FcPayOneUser;
 use Fatchip\PayOne\Application\Model\FcPoRatePay;
+use Fatchip\PayOne\Application\Model\FcPoUserFlag;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use Fatchip\PayOne\Lib\FcPoRequest;
 use Fatchip\PayOne\Tests\Unit\FcBaseUnitTestCase;
@@ -3058,5 +3060,157 @@ class FcPayOnePaymentViewTest extends FcBaseUnitTestCase
 
         UtilsObject::resetClassInstances();
         \Fatchip\PayOne\Application\Helper\Payment::destroyInstance();
+    }
+
+    /**
+     * Data provider for the checks of the payments with an own portal
+     *
+     * @return array
+     */
+    public function providePortalConfigs()
+    {
+        return [
+            'configured' => ['somePortalId', 'someKey', true],
+            'no portal id' => ['', 'someKey', false],
+            'no key' => ['somePortalId', '', false],
+        ];
+    }
+
+    /**
+     * @dataProvider providePortalConfigs
+     */
+    public function testFcpoCheckSecInvoiceRemoval($sPortalId, $sKey, $blExpectOffered)
+    {
+        $oFcPayOnePaymentView = $this->_fcpoGetPaymentViewWithConfig([
+            'sFCPOSecinvoicePortalId' => $sPortalId,
+            'sFCPOSecinvoicePortalKey' => $sKey,
+        ]);
+        $this->invokeSetAttribute($oFcPayOnePaymentView, '_oPaymentList', ['fcpo_secinvoice' => 'somePayment']);
+
+        $this->invokeMethod($oFcPayOnePaymentView, '_fcpoCheckSecInvoiceRemoval');
+
+        $aPaymentList = $this->_fcpoGetAttribute($oFcPayOnePaymentView, '_oPaymentList');
+        $this->assertSame($blExpectOffered, array_key_exists('fcpo_secinvoice', $aPaymentList));
+    }
+
+    /**
+     * @dataProvider providePortalConfigs
+     */
+    public function testFcpoCheckBNPLRemoval($sPortalId, $sKey, $blExpectOffered)
+    {
+        $oFcPayOnePaymentView = $this->_fcpoGetPaymentViewWithConfig([
+            'sFCPOPLPortalId' => $sPortalId,
+            'sFCPOPLPortalKey' => $sKey,
+            'blFCPOPLAllowDiffAddress' => true,
+        ]);
+
+        $oUser = oxNew(User::class);
+        $oUser->oxuser__oxcompany = new Field('');
+        $oFcPayOnePaymentView->method('getUser')->willReturn($oUser);
+
+        $aPayments = ['fcpopl_secinvoice' => 'a', 'fcpopl_secinstallment' => 'b', 'fcpopl_secdebitnote' => 'c'];
+        $this->invokeSetAttribute($oFcPayOnePaymentView, '_oPaymentList', $aPayments);
+
+        $this->invokeMethod($oFcPayOnePaymentView, '_fcpoCheckBNPLRemoval');
+
+        $aPaymentList = $this->_fcpoGetAttribute($oFcPayOnePaymentView, '_oPaymentList');
+        $this->assertSame($blExpectOffered ? array_keys($aPayments) : [], array_keys($aPaymentList));
+    }
+
+    public function testFcpoSetInstallmentOptionsByResponse_RemembersCreditInfoUrls()
+    {
+        $sUrl1 = 'https://payment.paylater.unzer.com/payolution-payment/rest/query/customerinfo/pdf?trxId=1';
+        $sUrl2 = 'https://payment.paylater.unzer.com/payolution-payment/rest/query/customerinfo/pdf?trxId=2';
+
+        $aSession = [];
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoSetSessionVariable')->willReturnCallback(function ($sName, $mValue) use (&$aSession) {
+            $aSession[$sName] = $mValue;
+        });
+
+        $oFcPayOnePaymentView = $this->getMockBuilder(FcPayOnePaymentView::class)
+            ->setMethods(['_fcpoFetchCurrentRatepayInstallmentIndex', '_fcpoSetRatepayInstallmentMonthDetail'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOnePaymentView->method('_fcpoFetchCurrentRatepayInstallmentIndex')->willReturnCallback(function ($sKey) {
+            return preg_match('/^add_paydata\[PaymentDetails_(\d+)_/', $sKey, $aMatch) ? (int)$aMatch[1] : false;
+        });
+        $this->invokeSetAttribute($oFcPayOnePaymentView, '_oFcPoHelper', $oFcPoHelper);
+
+        $aResponse = [];
+        foreach ([1 => $sUrl1, 2 => $sUrl2] as $iIndex => $sUrl) {
+            foreach (['Duration', 'Currency', 'StandardCreditInformationUrl', 'Usage', 'EffectiveInterestRate', 'InterestRate', 'OriginalAmount', 'TotalAmount', 'MinimumInstallmentFee'] as $sOption) {
+                $aResponse['add_paydata[PaymentDetails_' . $iIndex . '_' . $sOption . ']'] = ($sOption == 'StandardCreditInformationUrl') ? $sUrl : 'someValue';
+            }
+        }
+        $this->invokeMethod($oFcPayOnePaymentView, '_fcpoSetInstallmentOptionsByResponse', [$aResponse]);
+
+        $this->assertEqualsCanonicalizing([$sUrl1, $sUrl2], $aSession['fcpoUnzerCreditInfoUrls']);
+    }
+
+    public function testFcpoGetUserFlagMessages_WithoutPaymentErrorText()
+    {
+        $oMockUserFlag = $this->getMockBuilder(FcPoUserFlag::class)
+            ->setMethods(['fcpoGetIsActive', 'fcpoGetTranslatedMessage'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockUserFlag->method('fcpoGetIsActive')->willReturn(true);
+        $oMockUserFlag->expects($this->once())
+            ->method('fcpoGetTranslatedMessage')
+            ->with('')
+            ->willReturn('someMessage');
+
+        $oMockUser = $this->getMockBuilder(FcPayOneUser::class)
+            ->setMethods(['fcpoGetFlagsOfUser'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockUser->method('fcpoGetFlagsOfUser')->willReturn([$oMockUserFlag]);
+
+        $oFcPayOnePaymentView = $this->getMockBuilder(FcPayOnePaymentView::class)
+            ->setMethods(['getUser'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOnePaymentView->method('getUser')->willReturn($oMockUser);
+
+        $this->assertNull($oFcPayOnePaymentView->getPaymentErrorText());
+        $this->assertSame(['someMessage'], $oFcPayOnePaymentView->fcpoGetUserFlagMessages());
+    }
+
+    /**
+     * Returns a payment view mock using the given config params
+     *
+     * @param array $aConfig
+     * @return FcPayOnePaymentView
+     */
+    protected function _fcpoGetPaymentViewWithConfig(array $aConfig)
+    {
+        $oMockConfig = $this->getMockBuilder(Config::class)
+            ->setMethods(['getConfigParam'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockConfig->method('getConfigParam')->willReturnCallback(function ($sName) use ($aConfig) {
+            return $aConfig[$sName] ?? null;
+        });
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturn(null);
+
+        $oFcPayOnePaymentView = $this->getMockBuilder(FcPayOnePaymentView::class)
+            ->setMethods(['getUser'])
+            ->disableOriginalConstructor()->getMock();
+        $this->invokeSetAttribute($oFcPayOnePaymentView, '_oFcPoHelper', $oFcPoHelper);
+
+        return $oFcPayOnePaymentView;
+    }
+
+    /**
+     * Returns the value of a protected property
+     *
+     * @param object $oObject
+     * @param string $sName
+     * @return mixed
+     */
+    protected function _fcpoGetAttribute($oObject, $sName)
+    {
+        $oProperty = new \ReflectionProperty(get_class($oObject), $sName);
+        $oProperty->setAccessible(true);
+
+        return $oProperty->getValue($oObject);
     }
 }

@@ -24,6 +24,7 @@ use Doctrine\DBAL\Query\QueryBuilder;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use Fatchip\PayOne\Lib\FcPoRequest;
 use OxidEsales\Eshop\Application\Controller\FrontendController;
+use OxidEsales\Eshop\Application\Model\Payment;
 
 /**
  * Description of FcPayOneMandateDownload
@@ -66,20 +67,25 @@ class FcPayOneMandateDownload extends FrontendController
     private function _fcpoMandateDownloadAction(): void
     {
         $oQuery = $this->_fcpoGetMandateQuery();
-        $aResult = $oQuery->execute()->fetchNumeric();
-
-        if (!is_array($aResult)) {
+        if ($oQuery === null) {
             echo 'Permission denied!';
             return;
         }
 
-        $sFilename = (string)$aResult[0];
+        $aResult = $oQuery->execute()->fetchNumeric();
+        if (empty($aResult) || empty($aResult[0])) {
+            echo 'Permission denied!';
+            return;
+        }
+
+        $sFilename = basename((string)$aResult[0]);
         $sOrderId = (string)$aResult[1];
-        $sPaymentId = (string)$aResult[2];
-        $sPath = realpath(getShopBasePath() . '../' . 'vendor/payone-gmbh/oxid-7/mandates/') . '/' . $sFilename;
+        $sMode = (string)$aResult[2];
+        $sPaymentId = (string)$aResult[3];
+        $sPath = $this->getViewConfig()->fcpoGetDataFilePath('mandates', $sFilename);
 
         if (!file_exists($sPath)) {
-            $this->_redownloadMandate($sFilename, $sOrderId, $sPaymentId);
+            $this->_redownloadMandate($sFilename, $sOrderId, $sMode, $sPaymentId);
         }
 
         if (!file_exists($sPath)) {
@@ -93,12 +99,13 @@ class FcPayOneMandateDownload extends FrontendController
     }
 
     /**
-     * Return query for fetching mandate mandatory information
+     * Return query for fetching mandate mandatory information.
+     * Logged in users get the mandates of their own orders, guests only
+     * the mandate of the order they just finished in this session.
      *
-     *
-     * @return QueryBuilder
+     * @return QueryBuilder|null null if no mandate can be offered
      */
-    private function _fcpoGetMandateQuery()
+    private function _fcpoGetMandateQuery(): ?QueryBuilder
     {
         $oQuery = $this->_oFcpoHelper->fcpoGetPdoDb()->createQueryBuilder();
 
@@ -106,57 +113,54 @@ class FcPayOneMandateDownload extends FrontendController
             ->select('a.fcpo_filename', 'b.oxid', 'b.fcpomode', 'b.oxpaymenttype')
             ->from('fcpopdfmandates', 'a')
             ->innerJoin('a', 'oxorder', 'b', 'a.oxorderid = b.oxid')
-            ->getMaxResults(1);
+            ->setMaxResults(1);
 
-        $sUserId = $this->_fcpoGetUserId();
+        $sOrderId = (string)$this->_oFcpoHelper->fcpoGetRequestParameter('id');
+        $oUser = $this->getUser();
 
-        $sOrderId = $this->_oFcpoHelper->fcpoGetRequestParameter('id');
-        if ($sOrderId) {
+        if (!$oUser) {
+            $sGuestOrderId = (string)$this->_oFcpoHelper->fcpoGetSessionVariable('sFcpoMandateOrderId');
+            if ($sGuestOrderId === '' || ($sOrderId !== '' && $sOrderId !== $sGuestOrderId)) {
+                return null;
+            }
+
+            $oQuery
+                ->where('b.oxid = :sOxid')
+                ->setParameter('sOxid', $sGuestOrderId);
+            return $oQuery;
+        }
+
+        if ($sOrderId !== '') {
             $oQuery
                 ->where('b.oxid = :sOxid AND b.oxuserid = :sUserId')
                 ->setParameter('sOxid', $sOrderId)
-                ->setParameter('sUserId', $sUserId);
+                ->setParameter('sUserId', $oUser->getId());
             return $oQuery;
         }
-        
+
         $oQuery
             ->where('b.oxuserid = :sUserId')
-            ->setParameter('sUserId', $sUserId)
+            ->setParameter('sUserId', $oUser->getId())
             ->orderBy('b.oxorderdate', 'DESC');
         return $oQuery;
     }
 
     /**
-     * Returns user id which has been sent directly as param
-     * or fetch userid from other sources
-     *
-     * 
-     * @return mixed
-     */
-    private function _fcpoGetUserId()
-    {
-        $sUserId = $this->_oFcpoHelper->fcpoGetRequestParameter('uid');
-        $oUser = $this->getUser();
-        if ($oUser) {
-            $sUserId = $oUser->getId();
-        }
-
-        return $sUserId;
-    }
-
-    /**
      * Redownload existing mandate from payone platform
      *
-     * @param $sMandateFilename
-     * @param $sOrderId
-     * @param $sPaymentId
+     * @param string $sMandateFilename
+     * @param string $sOrderId
+     * @param string $sMode
+     * @param string $sPaymentId
      */
-    private function _redownloadMandate(string $sMandateFilename, string $sOrderId, string $sPaymentId): void
+    private function _redownloadMandate(string $sMandateFilename, string $sOrderId, string $sMode, string $sPaymentId): void
     {
         $sMandateIdentification = str_replace('.pdf', '', $sMandateFilename);
-        $oPayment = oxNew('oxPayment');
-        $oPayment->load($sPaymentId);
-        $sMode = $oPayment->fcpoGetOperationMode();
+        if ($sMode === '') {
+            $oPayment = oxNew(Payment::class);
+            $oPayment->load($sPaymentId);
+            $sMode = $oPayment->fcpoGetOperationMode();
+        }
 
         $oPORequest = oxNew(FcPoRequest::class);
         $oPORequest->sendRequestGetFile($sOrderId, $sMandateIdentification, $sMode);
