@@ -308,7 +308,7 @@ class FcPoUserFlag extends BaseModel
                 'sOxid' => $this->_sAssignId
             ]);
 
-            return $sMessage;
+            return (string)$sMessage;
         }
 
         return '';
