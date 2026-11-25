@@ -331,7 +331,7 @@ class FcPayOneOrderView extends FcPayOneOrderView_parent
      */
     protected function _fcpoCreateExpressDelAddress(array $aResponse, string $sUserId): void
     {
-        if ($sAddressId = $this->_fcpoGetExistingPayPalAddressId($aResponse)) {
+        if ($sAddressId = $this->_fcpoGetExistingPayPalAddressId($aResponse, $sUserId)) {
             $this->_oFcPoHelper->fcpoSetSessionVariable("deladrid", $sAddressId);
         } else {
             list($sStreet, $sStreetNr) = $this->_fcpoFetchStreetAndNumber($aResponse, true);
@@ -364,14 +364,15 @@ class FcPayOneOrderView extends FcPayOneOrderView_parent
      * Searches an existing addressid by extracting response of payone
      *
      * @param array $aResponse
+     * @param string $sUserId
      * @return false|string
      */
-    protected function _fcpoGetExistingPayPalAddressId(array $aResponse): false|string
+    protected function _fcpoGetExistingPayPalAddressId(array $aResponse, string $sUserId): false|string
     {
         list($sStreet, $sStreetNr) = $this->_fcpoSplitAddress($aResponse['add_paydata[shipping_street]']);
 
         $oOrder = $this->_oFcPoHelper->getFactoryObject(Order::class);
-        $sAddressId = $oOrder->fcpoGetAddressIdByResponse($aResponse, $sStreet, $sStreetNr);
+        $sAddressId = $oOrder->fcpoGetAddressIdByResponse($aResponse, $sStreet, $sStreetNr, $sUserId);
 
         return $sAddressId ?: false;
     }

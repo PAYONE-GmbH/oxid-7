@@ -112,14 +112,33 @@ class FcPayOneOrderTest extends FcBaseUnitTestCase
     public function testFcpoGetAddressIdByResponse()
     {
         $oFcPayOneOrder = $this->getMockBuilder(FcPayOneOrder::class)
-            ->setMethods(['_fcpoGetIdByCode'])
+            ->setMethods(['fcpoGetIdByCode'])
             ->disableOriginalConstructor()->getMock();
-        $oFcPayOneOrder->method('_fcpoGetIdByCode')->willReturn('someId');
+        $oFcPayOneOrder->method('fcpoGetIdByCode')->willReturn('someId');
 
         $oFcPoDb = $this->getMockBuilder(Connection::class)
             ->setMethods(['fetchOne'])
             ->disableOriginalConstructor()->getMock();
-        $oFcPoDb->method('fetchOne')->willReturn('someAddressId');
+        $oFcPoDb->expects($this->once())->method('fetchOne')
+            ->with(
+                $this->callback(function ($sQuery) {
+                    return str_contains($sQuery, 'oxuserid = :sUserId');
+                }),
+                $this->callback(function ($aParams) {
+                    return $aParams['sUserId'] === 'someUserId' && $aParams['sCountryId'] === 'someId';
+                })
+            )
+            ->willReturnCallback(function ($sQuery, $aParams) {
+                // every placeholder of the query needs a parameter and vice versa
+                preg_match_all('/:(\w+)/', $sQuery, $aMatches);
+                $aPlaceholders = $aMatches[1];
+                $aKeys = array_keys($aParams);
+                sort($aPlaceholders);
+                sort($aKeys);
+                $this->assertEquals($aPlaceholders, $aKeys);
+
+                return 'someAddressId';
+            });
         $this->invokeSetAttribute($oFcPayOneOrder, '_oFcPoDb', $oFcPoDb);
 
         $aMockResponse = [
@@ -130,7 +149,7 @@ class FcPayOneOrderTest extends FcBaseUnitTestCase
             'add_paydata[shipping_country]' => 'someCountry'
         ];
 
-        $this->assertEquals('someAddressId', $oFcPayOneOrder->fcpoGetAddressIdByResponse($aMockResponse, 'someStreet', 'someStreetNr'));
+        $this->assertEquals('someAddressId', $oFcPayOneOrder->fcpoGetAddressIdByResponse($aMockResponse, 'someStreet', 'someStreetNr', 'someUserId'));
     }
 
     public function testFcProcessUserAgentInfo()

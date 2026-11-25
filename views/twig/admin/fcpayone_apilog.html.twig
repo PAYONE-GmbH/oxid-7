@@ -28,8 +28,8 @@
                         {% for key, entry in edit.getRequestArray() %}
                             {% set listclass = 'listitem' ~ blWhite %}
                             <tr>
-                                <td class="{{  listclass }}">{{ key|raw }}</td>
-                                <td class="{{  listclass }}">{{ entry|raw }}</td>
+                                <td class="{{  listclass }}">{{ key }}</td>
+                                <td class="{{  listclass }}">{{ entry }}</td>
                             </tr>
                             {% if blWhite == "2" %}
                                 {% set blWhite = "" %}
@@ -39,7 +39,7 @@
                         {% endfor %}
                      </table>
                 {% else %}
-                    <pre>{{  edit.fcporequestlog__fcpo_request.value|raw }}</pre>
+                    <pre>{{  edit.fcporequestlog__fcpo_request.value }}</pre>
                 {% endif %}
             </td>
             <td style="vertical-align: top;">
@@ -50,8 +50,8 @@
                         {% for key, entry in edit.getResponseArray() %}
                              {% set listclass = 'listitem' ~ blWhite %}
                             <tr>
-                                <td class="{{  listclass }}">{{ key|raw }}</td>
-                                <td class="{{  listclass }}">{{ entry|raw }}</td>
+                                <td class="{{  listclass }}">{{ key }}</td>
+                                <td class="{{  listclass }}">{{ entry }}</td>
                             </tr>
                             {% if blWhite == "2" %}
                                 {% set blWhite = "" %}
@@ -61,7 +61,7 @@
                         {% endfor %}
                     </table>
                 {% else %}
-                    <pre>{{  edit.fcporequestlog__fcpo_response.value|raw }}</pre>
+                    <pre>{{  edit.fcporequestlog__fcpo_response.value }}</pre>
                 {% endif %}
             </td>
         </tr>

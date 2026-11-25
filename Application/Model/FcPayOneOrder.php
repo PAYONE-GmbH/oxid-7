@@ -213,16 +213,18 @@ class FcPayOneOrder extends FcPayOneOrder_parent
      * @param array $aResponse
      * @param string $sStreet
      * @param string $sStreetNr
+     * @param string $sUserId
      * @return string|bool
      * @throws DatabaseConnectionException
      */
-    public function fcpoGetAddressIdByResponse(array $aResponse, string $sStreet, string $sStreetNr): string|bool
+    public function fcpoGetAddressIdByResponse(array $aResponse, string $sStreet, string $sStreetNr, string $sUserId): string|bool
     {
         $sQuery = "SELECT
                        oxid
                    FROM
                        oxaddress
                    WHERE
+                       oxuserid = :sUserId AND
                        oxfname = :sFName AND
                        oxlname = :sLName AND
                        oxstreet = :sStreet AND
@@ -231,13 +233,14 @@ class FcPayOneOrder extends FcPayOneOrder_parent
                        oxzip = :sZip AND
                        oxcountryid = :sCountryId";
         $aParam = [
+            'sUserId' => $sUserId,
             'sFName' => $aResponse['add_paydata[shipping_firstname]'],
             'sLName' => $aResponse['add_paydata[shipping_lastname]'],
             'sStreet' => $sStreet,
             'sStreetnr' => $sStreetNr,
             'sCity' => $aResponse['add_paydata[shipping_city]'],
             'sZip' => $aResponse['add_paydata[shipping_zip]'],
-            'sCountryid' => $this->fcpoGetIdByCode($aResponse['add_paydata[shipping_country]'])
+            'sCountryId' => $this->fcpoGetIdByCode($aResponse['add_paydata[shipping_country]'])
         ];
 
         return $this->_oFcPoDb->fetchOne($sQuery, $aParam);

@@ -23,11 +23,6 @@ namespace Fatchip\PayOne\Application\Controller;
 use Exception;
 use OxidEsales\Eshop\Core\ViewConfig;
 
-set_time_limit(0);
-ini_set('memory_limit', '1024M');
-ini_set('log_errors', 1);
-ini_set('error_log', '../../../../../source/log/fcpoErrors.log');
-
 class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
 {
 
@@ -102,6 +97,7 @@ class FcPayOneTransactionStatusForwarder extends FcPayOneTransactionStatusBase
         parent::__construct();
         try {
             $this->_isKeyValid();
+            $this->_setRuntimeSettings();
             $this->_isJobAlreadyRunning();
             $this->_setJobState(self::STATE_STARTING);
             $this->_forwardRequests();

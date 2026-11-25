@@ -11,7 +11,7 @@
                 <div class="form-floating mb-3">
                     <input id="{{ sPaymentID }}_{{ loop.index }}" type="text"
                            class="form-control" size="20" maxlength="64" name="dynvalue[{{ value.name }}]"
-                           value="{{ value.value|raw }}">
+                           value="{{ value.value }}">
                     <label for="{{ sPaymentID }}_{{ loop.index }}">{{ value.name }}</label>
                 </div>
             {% endfor %}

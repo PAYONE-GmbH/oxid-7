@@ -348,8 +348,69 @@ class FcPayOneViewConfTest extends FcBaseUnitTestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $sSecret);
         $this->assertEquals('0600', substr(sprintf('%o', fileperms($sTmpDir . 'data/secret')), -4));
         $this->assertEquals($sSecret, $oFcPayOneViewConf->fcpoGetSecret());
+        $this->assertEquals([], glob($sTmpDir . 'data/secret.*'));
 
         $this->_fcpoRemoveDir($sTmpDir);
+    }
+
+    public function testFcpoGetSecret_KeepsExistingSecret()
+    {
+        $sTmpDir = $this->_fcpoGetTmpDir();
+        mkdir($sTmpDir . 'data', 0700);
+        file_put_contents($sTmpDir . 'data/secret', "someExistingSecret\n");
+
+        $oFcPayOneViewConf = $this->_fcpoGetViewConfWithDirs($sTmpDir);
+
+        $this->assertEquals('someExistingSecret', $oFcPayOneViewConf->fcpoGetSecret());
+
+        $this->_fcpoRemoveDir($sTmpDir);
+    }
+
+    public function testFcpoGetSecret_DirectoryNotWritable()
+    {
+        $sTmpDir = $this->_fcpoGetTmpDir();
+        mkdir($sTmpDir . 'data', 0500);
+
+        $oFcPayOneViewConf = $this->_fcpoGetViewConfWithDirs($sTmpDir);
+
+        $sMessage = '';
+        try {
+            $oFcPayOneViewConf->fcpoGetSecret();
+        } catch (\Exception $oEx) {
+            $sMessage = $oEx->getMessage();
+        }
+
+        chmod($sTmpDir . 'data', 0700);
+        $this->_fcpoRemoveDir($sTmpDir);
+
+        $this->wrapAssertStringContainsString('Could not create the file', $sMessage);
+    }
+
+    public function testFcpoGetBNPLDeviceToken_GeneratesIdOncePerSession()
+    {
+        $oFcPayOneViewConf = new FcPayOneViewConf();
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSessionVariable')->with('fcpoBNPLDeviceId')->willReturn(null);
+        $oFcPoHelper->method('fcpoGenerateUUIDv4')->willReturn('someUUID');
+        $oFcPoHelper->expects($this->once())->method('fcpoSetSessionVariable')->with('fcpoBNPLDeviceId', 'someUUID');
+        $oFcPoHelper->expects($this->never())->method('fcpoGetSession');
+        $this->invokeSetAttribute($oFcPayOneViewConf, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->assertEquals('somePartner_someMerchant_someUUID', $oFcPayOneViewConf->fcpoGetBNPLDeviceToken('somePartner', 'someMerchant'));
+    }
+
+    public function testFcpoGetBNPLDeviceToken_UsesIdFromSession()
+    {
+        $oFcPayOneViewConf = new FcPayOneViewConf();
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSessionVariable')->with('fcpoBNPLDeviceId')->willReturn('storedUUID');
+        $oFcPoHelper->expects($this->never())->method('fcpoGenerateUUIDv4');
+        $oFcPoHelper->expects($this->never())->method('fcpoSetSessionVariable');
+        $this->invokeSetAttribute($oFcPayOneViewConf, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->assertEquals('somePartner_someMerchant_storedUUID', $oFcPayOneViewConf->fcpoGetBNPLDeviceToken('somePartner', 'someMerchant'));
     }
 
     public function testFcpoGetForwardToken()

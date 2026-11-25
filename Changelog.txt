@@ -14,12 +14,19 @@ Changes
 * API log: The access key, bank and card data are shortened before they are logged.
 * Removed the unused file FcCheckChecksum.php and the checksum section of the configuration export.
 * Removed the unused file version.php, the module version is shown in the admin area.
+* Removed the unused file Application/Model/FcPayOneAjax.php, AJAX calls are handled by the controller FcPayOneAjax.
+* Templates: Field values in the PAYONE admin pages (API log, transaction status log, order tab) and in the module's frontend and email templates are escaped by the template engine like all other values.
+* BNPL: The device token for Payla contains a random ID which is created once per session.
+* File storage: If var/fcpayone/secret cannot be created, the module stops with an error message which names the directory.
+* TransactionStatus: PHP errors of the status handler and the forwarding are written to fcpoErrors.log in the log directory of the shop. Time and memory limit are raised after the request has been verified.
 
 Bugfix(es)
 
 * Secure payments: PAYONE Secure Invoice and the BNPL payments (secure invoice, installment, direct debit) are only offered if their PAYONE portal ID and key are configured. Before, the payment page sent requests with an empty portal ID.
 * Requests: The module version (solution_version) is sent with every request, not only with the first one of a page call.
 * Consumerscore: Fixed the update of the user credit rating after a consumerscore request.
+* PayPal Express: Fixed the search for an existing delivery address of a logged-in customer whose PayPal shipping address differs from the billing address. The checkout returned to the basket with an error. Only addresses of this customer are used.
+* SEPA mandate download: PHP errors are no longer written to error.log in the current directory.
 
 ==1.5.3==
 

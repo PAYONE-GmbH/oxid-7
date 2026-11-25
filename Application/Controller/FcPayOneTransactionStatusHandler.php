@@ -26,11 +26,6 @@ use OxidEsales\Eshop\Core\Exception\DatabaseConnectionException;
 use OxidEsales\Eshop\Core\Language;
 use OxidEsales\Eshop\Core\ViewConfig;
 
-set_time_limit(0);
-ini_set('memory_limit', '1024M');
-ini_set('log_errors', 1);
-ini_set('error_log', '../../../../../source/log/fcpoErrors.log');
-
 
 $aWhitelist = [];
 $aWhitelistForwarded = [];
@@ -89,6 +84,7 @@ class FcPayOneTransactionStatusHandler extends FcPayOneTransactionStatusBase
         try {
             $this->_isKeyValid();
             $this->_isOrderOfKeyShop();
+            $this->_setRuntimeSettings();
             $sStatusmessageId = $this->log();
             $this->_allowDebit();
             $this->_handleAppointed();

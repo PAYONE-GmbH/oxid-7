@@ -628,7 +628,9 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $oMockOrder = $this->getMockBuilder(Order::class)
             ->setMethods(['fcpoGetAddressIdByResponse'])
             ->disableOriginalConstructor()->getMock();
-        $oMockOrder->method('fcpoGetAddressIdByResponse')->willReturn('someAddressId');
+        $oMockOrder->expects($this->once())->method('fcpoGetAddressIdByResponse')
+            ->with($this->anything(), 'MyStreet', '123', 'someUserId')
+            ->willReturn('someAddressId');
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
         $oFcPoHelper->method('getFactoryObject')->willReturn($oMockOrder);
@@ -636,7 +638,7 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
 
         $aMockResponse = ['add_paydata[shipping_street]' => 'MyStreet 123'];
 
-        $this->assertEquals('someAddressId', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetExistingPayPalAddressId', [$aMockResponse]));
+        $this->assertEquals('someAddressId', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetExistingPayPalAddressId', [$aMockResponse, 'someUserId']));
     }
 
     public function testFcpoCreateUserByResponse_CreatesNewGuest()
