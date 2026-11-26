@@ -213,24 +213,81 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $this->assertEquals('MRS', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetSal', ['someFirstName']));
     }
 
-    public function testFcpoIsSamePayPalUser()
+    public function testFcpoIsSamePayPalUser_ReturnsTrueWhenAllAddressFieldsMatch()
     {
-        $oFcPayOneOrderView = new FcPayOneOrderView();
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByCode'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturn('countryId');
 
         $aResponseParam = [
             'add_paydata[shipping_firstname]' => 'someFirstName',
             'add_paydata[shipping_lastname]' => 'someLastName',
             'add_paydata[shipping_city]' => 'someCity',
-            'add_paydata[shipping_street]' => 'someStreet',
+            'add_paydata[shipping_street]' => 'someStreet 123',
+            'add_paydata[shipping_addressaddition]' => 'someAddition',
+            'add_paydata[shipping_zip]' => 'someZip',
+            'add_paydata[shipping_country]' => 'DE',
         ];
 
         $oMockUserParam = $this->getMockBuilder(User::class)->disableOriginalConstructor()->getMock();
-        $oMockUserParam->oxuser__oxfname = new Field('someOtherFirstName');
-        $oMockUserParam->oxuser__oxlname = new Field('someOtherLastName');
-        $oMockUserParam->oxuser__oxcity = new Field('someOtherCity');
+        $oMockUserParam->oxuser__oxfname = new Field('someFirstName');
+        $oMockUserParam->oxuser__oxlname = new Field('someLastName');
+        $oMockUserParam->oxuser__oxcity = new Field('someCity');
         $oMockUserParam->oxuser__oxstreet = new Field('someStreet');
+        $oMockUserParam->oxuser__oxstreetnr = new Field('123');
+        $oMockUserParam->oxuser__oxaddinfo = new Field('someAddition');
+        $oMockUserParam->oxuser__oxzip = new Field('someZip');
+        $oMockUserParam->oxuser__oxcountryid = new Field('countryId');
 
-        $this->assertEquals(true, $this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponseParam]));
+        $this->assertTrue($this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponseParam]));
+    }
+
+    public function testFcpoIsSamePayPalUser_ReturnsFalseWhenAnyAddressFieldDiffers()
+    {
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByCode'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturnMap([
+            ['DE', 'countryId'],
+            ['AT', 'otherCountryId'],
+        ]);
+
+        $aResponseParam = [
+            'add_paydata[shipping_firstname]' => 'someFirstName',
+            'add_paydata[shipping_lastname]' => 'someLastName',
+            'add_paydata[shipping_city]' => 'someCity',
+            'add_paydata[shipping_street]' => 'someStreet 123',
+            'add_paydata[shipping_addressaddition]' => 'someAddition',
+            'add_paydata[shipping_zip]' => 'someZip',
+            'add_paydata[shipping_country]' => 'DE',
+        ];
+
+        $oMockUserParam = $this->getMockBuilder(User::class)->disableOriginalConstructor()->getMock();
+        $oMockUserParam->oxuser__oxfname = new Field('someFirstName');
+        $oMockUserParam->oxuser__oxlname = new Field('someLastName');
+        $oMockUserParam->oxuser__oxcity = new Field('someCity');
+        $oMockUserParam->oxuser__oxstreet = new Field('someStreet');
+        $oMockUserParam->oxuser__oxstreetnr = new Field('123');
+        $oMockUserParam->oxuser__oxaddinfo = new Field('someAddition');
+        $oMockUserParam->oxuser__oxzip = new Field('someZip');
+        $oMockUserParam->oxuser__oxcountryid = new Field('countryId');
+
+        $aDifferentAddressResponses = [
+            ['add_paydata[shipping_firstname]' => 'otherFirstName'],
+            ['add_paydata[shipping_lastname]' => 'otherLastName'],
+            ['add_paydata[shipping_city]' => 'otherCity'],
+            ['add_paydata[shipping_street]' => 'otherStreet 123'],
+            ['add_paydata[shipping_street]' => 'someStreet 124'],
+            ['add_paydata[shipping_addressaddition]' => 'otherAddition'],
+            ['add_paydata[shipping_zip]' => 'otherZip'],
+            ['add_paydata[shipping_country]' => 'AT'],
+        ];
+
+        foreach ($aDifferentAddressResponses as $aDifferentAddress) {
+            $aResponse = array_merge($aResponseParam, $aDifferentAddress);
+            $this->assertFalse($this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponse]));
+        }
     }
 
     public function testFcpoHandlePaypalExpressUser_RemoveAddressFromSession()
@@ -583,6 +640,7 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $oFcPayOneOrderView->method('_fcpoSplitAddress')->willReturn(['MyStreet', '123']);
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->expects($this->once())->method('fcpoSetSessionVariable')->with('deladrid', 'someAddressId');
         $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
 
         $aMockResponse = ['add_paydata[shipping_addressaddition]' => 'someAddition'];
@@ -661,6 +719,7 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
         $oFcPoHelper->method('getFactoryObject')->willReturn($oMockUser);
         $oFcPoHelper->method('fcpoGetSessionVariable')->willReturn(PayPal::PPE_V2_EXPRESS);
+        $oFcPoHelper->expects($this->once())->method('fcpoDeleteSessionVariable')->with('deladrid');
         $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
 
         $aResponse = [
@@ -677,5 +736,9 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
 
         $this->assertSame($oMockUser, $oUser);
         $this->assertEquals('guest@example.com', $oUser->oxuser__oxusername->value);
+        $this->assertInstanceOf(Field::class, $oUser->oxuser__oxustid);
+        $this->assertSame('', $oUser->oxuser__oxustid->value);
+        $this->assertInstanceOf(Field::class, $oUser->oxuser__oxfax);
+        $this->assertSame('', $oUser->oxuser__oxfax->value);
     }
 }

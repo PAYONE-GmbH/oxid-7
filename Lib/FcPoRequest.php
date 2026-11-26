@@ -1645,7 +1645,9 @@ class FcPoRequest extends Base
             $oBasket = $oSession->getBasket();
             if ($oBasket && count($oBasket->getVouchers()) > 0) {
                 foreach ($oBasket->getVouchers() as $oVoucher) {
-                    $this->addInvoicePosition($i, $oVoucher->sVoucherNr, ($oVoucher->dVoucherdiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_VOUCHER', null, false), 0);
+                    $dVoucherDiscount = round($oVoucher->dVoucherdiscount, 2);
+                    $this->addInvoicePosition($i, $oVoucher->sVoucherNr, ($dVoucherDiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_VOUCHER', null, false), 0);
+                    $dAmount -= $dVoucherDiscount;
                     $i++;
                 }
             } elseif ($oOrder->oxorder__oxvoucherdiscount->value != 0 && (empty($aPositions) || ($blDebit === false || array_key_exists('oxvoucherdiscount', $aPositions) !== false))) {
@@ -1654,8 +1656,9 @@ class FcPoRequest extends Base
                 $i++;
             }
             if ($oOrder->oxorder__oxdiscount->value != 0 && (empty($aPositions) || ($blDebit === false || array_key_exists('oxdiscount', $aPositions) !== false))) {
-                $this->addInvoicePosition($i, 'discount', (round($oOrder->oxorder__oxdiscount->value) * -1), 'voucher', 1, $oLang->translateString('FCPO_DISCOUNT', null, false), 0);
-                $dAmount += (round($oOrder->oxorder__oxdiscount->value, 2) * -1);
+                $dDiscount = round($oOrder->oxorder__oxdiscount->value, 2);
+                $this->addInvoicePosition($i, 'discount', ($dDiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_DISCOUNT', null, false), 0);
+                $dAmount -= $dDiscount;
             }
         }
         return $dAmount;

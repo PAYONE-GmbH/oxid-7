@@ -243,7 +243,7 @@ class FcPoParamsParser
         foreach ($oBasket->getContents() as $oBasketItem) {
             $oArticle = $oBasketItem->getArticle();
 
-            $aOrderline = ['reference' => $oArticle->oxarticles__oxartnum->value, 'name' => $oBasketItem->getTitle(), 'quantity' => $oBasketItem->getAmount(), 'unit_price' => $oBasketItem->getUnitPrice()->getBruttoPrice() * 100, 'tax_rate' => $oBasketItem->getVatPercent() * 100, 'total_amount' => $oBasketItem->getPrice()->getBruttoPrice() * 100 * $oBasketItem->getAmount()];
+            $aOrderline = ['reference' => $oArticle->oxarticles__oxartnum->value, 'name' => $oBasketItem->getTitle(), 'quantity' => $oBasketItem->getAmount(), 'unit_price' => (int)round($this->_oFcPoHelper->fcpoGetCentPrice($oBasketItem->getUnitPrice()->getBruttoPrice())), 'tax_rate' => $oBasketItem->getVatPercent() * 100, 'total_amount' => (int)round($this->_oFcPoHelper->fcpoGetCentPrice($oBasketItem->getPrice()->getBruttoPrice()))];
             $aOrderlines[] = $aOrderline;
         }
 
@@ -255,7 +255,8 @@ class FcPoParamsParser
 
         $sDeliveryCosts = (float)str_replace(',', '.', $sDeliveryCosts);
         if ($sDeliveryCosts > 0) {
-            $aOrderlineShipping = ['reference' => 'delivery', 'name' => 'Standard Versand', 'quantity' => 1, 'unit_price' => $sDeliveryCosts * 100, 'tax_rate' => (string)$oDelivery->getVat() * 100, 'total_amount' => $sDeliveryCosts * 100];
+            $iDeliveryCosts = (int)round($this->_oFcPoHelper->fcpoGetCentPrice($sDeliveryCosts));
+            $aOrderlineShipping = ['reference' => 'delivery', 'name' => 'Standard Versand', 'quantity' => 1, 'unit_price' => $iDeliveryCosts, 'tax_rate' => (string)$oDelivery->getVat() * 100, 'total_amount' => $iDeliveryCosts];
             $aOrderlines[] = $aOrderlineShipping;
         }
 
@@ -288,7 +289,10 @@ class FcPoParamsParser
         $dAmount = $oBasket->getPrice()->getBruttoPrice();
         $dTaxAmount = $oBasket->getPrice()->getVat();
 
-        return ['order_amount' => $dAmount * 100, 'order_tax_amount' => $dTaxAmount];
+        return [
+            'order_amount' => (int)round($this->_oFcPoHelper->fcpoGetCentPrice($dAmount)),
+            'order_tax_amount' => (int)round($this->_oFcPoHelper->fcpoGetCentPrice($dTaxAmount)),
+        ];
     }
 
     /**
