@@ -474,6 +474,7 @@ class FcPayOneOrderView extends FcPayOneOrderView_parent
     protected function _fcpoCreateUserByResponse(array $aResponse): User
     {
         $oUser = $this->_oFcPoHelper->getFactoryObject(User::class);
+        $this->_oFcPoHelper->fcpoDeleteSessionVariable('deladrid');
 
         $sEmailIdent = 'add_paydata[email]';
 
@@ -497,11 +498,13 @@ class FcPayOneOrderView extends FcPayOneOrderView_parent
         $oUser->oxuser__oxstreet = new Field($sStreet);
         $oUser->oxuser__oxstreetnr = new Field($sStreetNr);
         $oUser->oxuser__oxaddinfo = new Field($sAddInfo);
+        $oUser->oxuser__oxustid = new Field('');
         $oUser->oxuser__oxcity = new Field($aResponse['add_paydata[shipping_city]']);
         $oUser->oxuser__oxzip = new Field($aResponse['add_paydata[shipping_zip]']);
         $oUser->oxuser__oxcountryid = new Field($this->_fcpoGetIdByCode($aResponse['add_paydata[shipping_country]']));
         $oUser->oxuser__oxstateid = new Field('');
         $oUser->oxuser__oxfon = new Field($sTelephone);
+        $oUser->oxuser__oxfax = new Field('');
 
         // like the guest checkout of the shop, an existing guest account with this email is replaced and not reused
         if ($oUser->createUser()) {
@@ -626,11 +629,36 @@ class FcPayOneOrderView extends FcPayOneOrderView_parent
      */
     protected function _fcpoIsSamePayPalUser(User $oUser, array $aResponse): bool
     {
+        list($sStreet, $sStreetNr) = $this->_fcpoSplitAddress($aResponse['add_paydata[shipping_street]'] ?? '');
 
-        return $oUser->oxuser__oxfname->value == $aResponse['add_paydata[shipping_firstname]'] ||
-            $oUser->oxuser__oxlname->value == $aResponse['add_paydata[shipping_lastname]'] ||
-            $oUser->oxuser__oxcity->value == $aResponse['add_paydata[shipping_city]'] ||
-            stripos($aResponse['add_paydata[shipping_street]'], $oUser->oxuser__oxstreet->value) !== false;
+        $aPayPalAddress = [
+            'firstname' => $aResponse['add_paydata[shipping_firstname]'] ?? '',
+            'lastname' => $aResponse['add_paydata[shipping_lastname]'] ?? '',
+            'street' => $sStreet,
+            'streetnr' => $sStreetNr,
+            'addinfo' => $aResponse['add_paydata[shipping_addressaddition]'] ?? '',
+            'city' => $aResponse['add_paydata[shipping_city]'] ?? '',
+            'zip' => $aResponse['add_paydata[shipping_zip]'] ?? '',
+            'countryid' => $this->_fcpoGetIdByCode($aResponse['add_paydata[shipping_country]'] ?? ''),
+        ];
+        $aUserAddress = [
+            'firstname' => $oUser->oxuser__oxfname->value ?? '',
+            'lastname' => $oUser->oxuser__oxlname->value ?? '',
+            'street' => $oUser->oxuser__oxstreet->value ?? '',
+            'streetnr' => $oUser->oxuser__oxstreetnr->value ?? '',
+            'addinfo' => $oUser->oxuser__oxaddinfo->value ?? '',
+            'city' => $oUser->oxuser__oxcity->value ?? '',
+            'zip' => $oUser->oxuser__oxzip->value ?? '',
+            'countryid' => $oUser->oxuser__oxcountryid->value ?? '',
+        ];
+
+        foreach ($aPayPalAddress as $sField => $sValue) {
+            if (strcasecmp(trim((string) $sValue), trim((string) $aUserAddress[$sField])) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

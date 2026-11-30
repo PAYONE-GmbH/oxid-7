@@ -2,13 +2,18 @@
 
 namespace Fatchip\PayOne\Tests\Unit\Lib;
 
+use Doctrine\DBAL\Connection;
 use Fatchip\PayOne\Application\Helper\PayPal;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use Fatchip\PayOne\Lib\FcPoPopUpContent;
 use Fatchip\PayOne\Lib\FcPoRequest;
 use Fatchip\PayOne\Tests\Unit\FcBaseUnitTestCase;
 use OxidEsales\Eshop\Application\Model\Basket;
+use OxidEsales\Eshop\Application\Model\Order;
+use OxidEsales\Eshop\Application\Model\OrderArticleList;
 use OxidEsales\Eshop\Core\Config;
+use OxidEsales\Eshop\Core\Field;
+use OxidEsales\Eshop\Core\Language;
 use OxidEsales\Eshop\Core\Price;
 use OxidEsales\Eshop\Core\Session;
 
@@ -154,5 +159,86 @@ class FcPoRequestTest extends FcBaseUnitTestCase
             $sExpected,
             $this->invokeMethod($oFcPoPopUpContent, '_fcpoParseRequest', [FcPoPopUpContent::UNZER_CREDIT_INFO_URL_RESOURCE, $sUrl])
         );
+    }
+
+    public function testAddProductInfo_KeepsOrderDiscountCentPrecise()
+    {
+        list($oRequest, $oOrder) = $this->_fcpoGetProductInfoTestObjects(1.25, []);
+        $oRequest->expects($this->once())
+            ->method('addInvoicePosition')
+            ->with(1, 'discount', -1.25, 'voucher', 1, 'FCPO_DISCOUNT', 0);
+
+        $dAmount = $oRequest->addProductInfo($oOrder);
+
+        $this->assertEquals(-1.25, $dAmount);
+    }
+
+    public function testAddProductInfo_IncludesBasketVoucherInReturnedAmount()
+    {
+        $aVouchers = [(object)['sVoucherNr' => 'voucher-code', 'dVoucherdiscount' => 3.50]];
+        list($oRequest, $oOrder) = $this->_fcpoGetProductInfoTestObjects(0, $aVouchers);
+        $oRequest->expects($this->once())
+            ->method('addInvoicePosition')
+            ->with(1, 'voucher-code', -3.50, 'voucher', 1, 'FCPO_VOUCHER', 0);
+
+        $dAmount = $oRequest->addProductInfo($oOrder);
+
+        $this->assertEquals(-3.50, $dAmount);
+    }
+
+    protected function _fcpoGetProductInfoTestObjects($dDiscount, array $aVouchers)
+    {
+        $oOrderArticles = $this->getMockBuilder(OrderArticleList::class)
+            ->setMethods(['getArray'])
+            ->disableOriginalConstructor()->getMock();
+        $oOrderArticles->method('getArray')->willReturn([]);
+
+        $oOrder = $this->getMockBuilder(Order::class)
+            ->setMethods(['getOrderArticles', 'getId'])
+            ->disableOriginalConstructor()->getMock();
+        $oOrder->method('getOrderArticles')->willReturn($oOrderArticles);
+        $oOrder->method('getId')->willReturn('order-id');
+        $oOrder->oxorder__oxpaymenttype = new Field('payment');
+        $oOrder->oxorder__oxdelcost = new Field(0);
+        $oOrder->oxorder__oxdelvat = new Field(0);
+        $oOrder->oxorder__oxpaycost = new Field(0);
+        $oOrder->oxorder__oxpayvat = new Field(0);
+        $oOrder->oxorder__oxwrapcost = new Field(0);
+        $oOrder->oxorder__oxgiftcardcost = new Field(0);
+        $oOrder->oxorder__oxgiftcardvat = new Field(0);
+        $oOrder->oxorder__oxvoucherdiscount = new Field(0);
+        $oOrder->oxorder__oxdiscount = new Field($dDiscount);
+
+        $oBasket = $this->getMockBuilder(Basket::class)
+            ->setMethods(['getVouchers'])
+            ->disableOriginalConstructor()->getMock();
+        $oBasket->method('getVouchers')->willReturn($aVouchers);
+
+        $oSession = $this->getMockBuilder(Session::class)
+            ->setMethods(['getBasket'])
+            ->disableOriginalConstructor()->getMock();
+        $oSession->method('getBasket')->willReturn($oBasket);
+
+        $oLang = $this->getMockBuilder(Language::class)
+            ->setMethods(['translateString'])
+            ->disableOriginalConstructor()->getMock();
+        $oLang->method('translateString')->willReturnCallback(function ($sString) {
+            return $sString;
+        });
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSession')->willReturn($oSession);
+        $oFcPoHelper->method('fcpoGetLang')->willReturn($oLang);
+
+        $oFcPoDb = $this->getMockBuilder(Connection::class)->disableOriginalConstructor()->getMock();
+        $oFcPoDb->method('fetchOne')->willReturn(0);
+
+        $oRequest = $this->getMockBuilder(FcPoRequest::class)
+            ->setMethods(['addInvoicePosition'])
+            ->disableOriginalConstructor()->getMock();
+        $this->invokeSetAttribute($oRequest, '_oFcPoHelper', $oFcPoHelper);
+        $this->invokeSetAttribute($oRequest, '_oFcPoDb', $oFcPoDb);
+
+        return [$oRequest, $oOrder];
     }
 }
