@@ -94,18 +94,17 @@ class Redirect extends Base
     }
 
     /**
-     * Returns the token which is only known by the shop and the payment provider,
-     * the return to the success url is only accepted with this token
+     * Creates a new token which is only known by the shop and the payment provider
+     * and saves it in the given session variable. The return to the success url
+     * is only accepted with this token.
      *
+     * @param string $sSessionVariable
      * @return string
      */
-    public function getSuccessToken()
+    public function createSuccessToken(string $sSessionVariable = 'fcpoSuccessToken'): string
     {
-        $sToken = $this->getMainHelper()->fcpoGetSessionVariable('fcpoSuccessToken');
-        if (empty($sToken)) {
-            $sToken = bin2hex(random_bytes(16));
-            $this->getMainHelper()->fcpoSetSessionVariable('fcpoSuccessToken', $sToken);
-        }
+        $sToken = bin2hex(random_bytes(16));
+        $this->getMainHelper()->fcpoSetSessionVariable($sSessionVariable, $sToken);
 
         return $sToken;
     }
@@ -113,13 +112,18 @@ class Redirect extends Base
     /**
      * Returns success URL
      *
+     * Every call creates a new token in the session variable $sTokenSessionVariable,
+     * so the url must only be sent to PAYONE and never be shown in the shop.
+     * With an empty $sTokenSessionVariable the url is created without token.
+     *
      * @param string|false $sRefNr
      * @param string|false $sRedirectFunction
      * @param string|false $sToken
      * @param string|false $sDeliveryMD5
+     * @param string $sTokenSessionVariable
      * @return string
      */
-    public function getSuccessUrl($sRefNr = false, $sRedirectFunction = false, $sToken = false, $sDeliveryMD5 = false)
+    public function getSuccessUrl($sRefNr = false, $sRedirectFunction = false, $sToken = false, $sDeliveryMD5 = false, string $sTokenSessionVariable = 'fcpoSuccessToken')
     {
         $sSid = $this->getMainHelper()->fcpoGetSession()->sid(true);
         if (!empty($sSid)) {
@@ -145,7 +149,9 @@ class Redirect extends Base
             // the success url is limited to 255 characters, so the delivery address hash is kept in session
             $this->getMainHelper()->fcpoSetSessionVariable('fcpoDeliveryAddressMD5', $sDeliveryMD5);
         }
-        $sAddParams .= '&fcpotoken=' . $this->getSuccessToken();
+        if ($sTokenSessionVariable !== '') {
+            $sAddParams .= '&fcpotoken=' . $this->createSuccessToken($sTokenSessionVariable);
+        }
 
         $blDownloadableProductsAgreement = $this->getMainHelper()->fcpoGetRequestParameter('oxdownloadableproductsagreement');
         if ($blDownloadableProductsAgreement) {

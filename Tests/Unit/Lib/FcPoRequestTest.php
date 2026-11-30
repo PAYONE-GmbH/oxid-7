@@ -2,10 +2,15 @@
 
 namespace Fatchip\PayOne\Tests\Unit\Lib;
 
+use Fatchip\PayOne\Application\Helper\PayPal;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use Fatchip\PayOne\Lib\FcPoPopUpContent;
 use Fatchip\PayOne\Lib\FcPoRequest;
 use Fatchip\PayOne\Tests\Unit\FcBaseUnitTestCase;
+use OxidEsales\Eshop\Application\Model\Basket;
+use OxidEsales\Eshop\Core\Config;
+use OxidEsales\Eshop\Core\Price;
+use OxidEsales\Eshop\Core\Session;
 
 class FcPoRequestTest extends FcBaseUnitTestCase
 {
@@ -58,6 +63,61 @@ class FcPoRequestTest extends FcBaseUnitTestCase
         $this->assertEquals($aModule['version'], $oFcPoHelper->fcpoGetModuleVersion());
         $this->assertEquals($aModule['version'], $oFcPoHelper->fcpoGetModuleVersion());
         $this->assertEquals($aModule['version'], oxNew(FcPoHelper::class)->fcpoGetModuleVersion());
+    }
+
+    /**
+     * Returns the request for sendRequestGenericPayment which keeps the token session variable of the success url
+     *
+     * @param array $aTokenSessionVariables
+     * @return FcPoRequest
+     */
+    protected function getGenericPaymentTestObject(array &$aTokenSessionVariables): FcPoRequest
+    {
+        $oBasket = $this->getMockBuilder(Basket::class)
+            ->setMethods(['getPrice'])
+            ->disableOriginalConstructor()->getMock();
+        $oBasket->method('getPrice')->willReturn(oxNew(Price::class));
+
+        $oSession = $this->getMockBuilder(Session::class)
+            ->setMethods(['getBasket'])
+            ->disableOriginalConstructor()->getMock();
+        $oSession->method('getBasket')->willReturn($oBasket);
+
+        $oCurrency = new \stdClass();
+        $oCurrency->name = 'EUR';
+        $oConfig = $this->getMockBuilder(Config::class)
+            ->setMethods(['getConfigParam', 'getActShopCurrencyObject'])
+            ->disableOriginalConstructor()->getMock();
+        $oConfig->method('getConfigParam')->willReturn('someValue');
+        $oConfig->method('getActShopCurrencyObject')->willReturn($oCurrency);
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSession')->willReturn($oSession);
+        $oFcPoHelper->method('fcpoGetConfig')->willReturn($oConfig);
+
+        $oFcPoRequest = $this->getMockBuilder(FcPoRequest::class)
+            ->setMethods(['send', 'getOperationMode', '_addRedirectUrls'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPoRequest->method('send')->willReturn([]);
+        $oFcPoRequest->method('getOperationMode')->willReturn('test');
+        $oFcPoRequest->method('_addRedirectUrls')->willReturnCallback(
+            function ($sAbortClass, $sRefNr, $sRedirectFunction, $sToken, $sDeliveryMD5, $sTokenSessionVariable) use (&$aTokenSessionVariables) {
+                $aTokenSessionVariables[] = $sTokenSessionVariable;
+            }
+        );
+        $this->invokeSetAttribute($oFcPoRequest, '_oFcPoHelper', $oFcPoHelper);
+
+        return $oFcPoRequest;
+    }
+
+    public function testSendRequestGenericPayment_PayPalExpressToken()
+    {
+        $aTokenSessionVariables = [];
+
+        $this->getGenericPaymentTestObject($aTokenSessionVariables)->sendRequestGenericPayment(PayPal::PPE_EXPRESS);
+        $this->getGenericPaymentTestObject($aTokenSessionVariables)->sendRequestGenericPayment(PayPal::PPE_EXPRESS, 'someWorkorderId');
+
+        $this->assertEquals(['fcpoPayPalExpressToken', ''], $aTokenSessionVariables);
     }
 
     /**

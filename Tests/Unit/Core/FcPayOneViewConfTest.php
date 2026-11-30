@@ -209,7 +209,10 @@ class FcPayOneViewConfTest extends FcBaseUnitTestCase
         $expected = "successUrl";
 
         $oFcPayoneRedirectHelper = $this->getMockBuilder(FcPayoneRedirectHelper::class)->disableOriginalConstructor()->getMock();
-        $oFcPayoneRedirectHelper->method('getSuccessUrl')->willReturn($expected);
+        $oFcPayoneRedirectHelper->expects($this->once())
+            ->method('getSuccessUrl')
+            ->with(false, 'fcpoHandlePayPalExpressV2', false, false, '')
+            ->willReturn($expected);
 
         UtilsObject::setClassInstance(FcPayoneRedirectHelper::class, $oFcPayoneRedirectHelper);
 

@@ -1534,6 +1534,7 @@ class FcPoRequest extends Base
      * @param string|false $sRedirectFunction
      * @param string $sToken
      * @param string $sDeliveryMD5
+     * @param string $sTokenSessionVariable
      * @return void
      */
     protected function _addRedirectUrls(
@@ -1541,9 +1542,10 @@ class FcPoRequest extends Base
         string $sRefNr = '',
         mixed  $sRedirectFunction = false,
         string $sToken = '',
-        string $sDeliveryMD5 = ''
+        string $sDeliveryMD5 = '',
+        string $sTokenSessionVariable = 'fcpoSuccessToken'
     ): void {
-        $this->addParameter('successurl', Redirect::getInstance()->getSuccessUrl($sRefNr, $sRedirectFunction, $sToken, $sDeliveryMD5));
+        $this->addParameter('successurl', Redirect::getInstance()->getSuccessUrl($sRefNr, $sRedirectFunction, $sToken, $sDeliveryMD5, $sTokenSessionVariable));
         $this->addParameter('errorurl', Redirect::getInstance()->getErrorUrl($sAbortClass));
         $this->addParameter('backurl', Redirect::getInstance()->getCancelUrl($sAbortClass));
     }
@@ -2493,7 +2495,14 @@ class FcPoRequest extends Base
         if ($sPaymentType == PayPal::PPE_V2_EXPRESS) {
             $sRedirectFuntion = 'fcpoHandlePayPalExpressV2';
         }
-        $this->_addRedirectUrls('basket', false, $sRedirectFuntion);
+
+        // PayPal keeps the return urls of "setexpresscheckout" for the whole order,
+        // so the token of this url must not be replaced by later requests
+        $sTokenSessionVariable = 'fcpoPayPalExpressToken';
+        if (!empty($sWorkorderId)) {
+            $sTokenSessionVariable = '';
+        }
+        $this->_addRedirectUrls('basket', '', $sRedirectFuntion, '', '', $sTokenSessionVariable);
 
         return $this->send();
     }

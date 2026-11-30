@@ -52,16 +52,19 @@ class FcpoRedirectHelperTest extends FcBaseUnitTestCase
         UtilsObject::resetClassInstances();
     }
 
-    public function testGetSuccessUrl_TokenInsteadOfDeliveryAddress()
+    /**
+     * Returns the redirect helper with a helper mock which keeps the session variables in $aSession
+     *
+     * @param array $aSession
+     * @return FcPayoneRedirectHelper
+     */
+    protected function getRedirectHelperWithSession(array &$aSession): FcPayoneRedirectHelper
     {
-        $sDeliveryMD5 = md5('someDeliveryAddress');
-
         $oMockSession = $this->getMockBuilder(Session::class)
             ->setMethods(['sid'])
             ->disableOriginalConstructor()->getMock();
         $oMockSession->method('sid')->willReturn('');
 
-        $aSession = [];
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
         $oFcPoHelper->method('fcpoGetRequestParameter')->willReturn(null);
         $oFcPoHelper->method('fcpoGetSession')->willReturn($oMockSession);
@@ -75,6 +78,16 @@ class FcpoRedirectHelperTest extends FcBaseUnitTestCase
         $oFcPayoneRedirectHelper = new FcPayoneRedirectHelper();
         $this->invokeSetAttribute($oFcPayoneRedirectHelper, '_oHelper', $oFcPoHelper);
 
+        return $oFcPayoneRedirectHelper;
+    }
+
+    public function testGetSuccessUrl_TokenInsteadOfDeliveryAddress()
+    {
+        $sDeliveryMD5 = md5('someDeliveryAddress');
+
+        $aSession = [];
+        $oFcPayoneRedirectHelper = $this->getRedirectHelperWithSession($aSession);
+
         $sResult = $oFcPayoneRedirectHelper->getSuccessUrl('testRefNr', false, 'someStoken', $sDeliveryMD5);
 
         $this->assertStringNotContainsString('sDeliveryAddressMD5', $sResult);
@@ -82,10 +95,35 @@ class FcpoRedirectHelperTest extends FcBaseUnitTestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $aSession['fcpoSuccessToken']);
         $this->assertStringContainsString('&fcpotoken=' . $aSession['fcpoSuccessToken'], $sResult);
 
-        // the token stays the same within the session
+        // every url gets a new token
         $sToken = $aSession['fcpoSuccessToken'];
-        $oFcPayoneRedirectHelper->getSuccessUrl('testRefNr', false, 'someStoken', $sDeliveryMD5);
-        $this->assertEquals($sToken, $aSession['fcpoSuccessToken']);
+        $sSecondResult = $oFcPayoneRedirectHelper->getSuccessUrl('testRefNr', false, 'someStoken', $sDeliveryMD5);
+        $this->assertNotEquals($sToken, $aSession['fcpoSuccessToken']);
+        $this->assertStringContainsString('&fcpotoken=' . $aSession['fcpoSuccessToken'], $sSecondResult);
+    }
+
+    public function testGetSuccessUrl_OtherTokenSessionVariable()
+    {
+        $aSession = ['fcpoSuccessToken' => 'someToken'];
+        $oFcPayoneRedirectHelper = $this->getRedirectHelperWithSession($aSession);
+
+        $sResult = $oFcPayoneRedirectHelper->getSuccessUrl(false, 'someFunction', false, false, 'someTokenVariable');
+
+        $this->assertEquals('someToken', $aSession['fcpoSuccessToken']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $aSession['someTokenVariable']);
+        $this->assertStringContainsString('&fcpotoken=' . $aSession['someTokenVariable'], $sResult);
+    }
+
+    public function testGetSuccessUrl_WithoutToken()
+    {
+        $aSession = ['fcpoSuccessToken' => 'someToken'];
+        $oFcPayoneRedirectHelper = $this->getRedirectHelperWithSession($aSession);
+
+        $sResult = $oFcPayoneRedirectHelper->getSuccessUrl(false, 'someFunction', false, false, '');
+
+        $this->assertStringNotContainsString('fcpotoken', $sResult);
+        $this->assertStringContainsString('&fnc=someFunction', $sResult);
+        $this->assertEquals(['fcpoSuccessToken' => 'someToken'], $aSession);
     }
 
     /**
