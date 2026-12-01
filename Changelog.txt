@@ -1,4 +1,4 @@
-==Unreleased==
+==1.6.0==
 
 Changes
 
@@ -6,7 +6,7 @@ Changes
 * TransactionStatus: The range 192.168.*.* has been removed from $aWhitelist, only the PAYONE servers are allowed by default.
 * TransactionStatus forwarding: The TLS certificates of the forwarding targets are verified now.
 * TransactionStatus forwarding: The forwarding of a single status message (cl=FcPayOneTransactionStatusForwarder with statusmessageid) is only accepted from the shop itself. A cronjob call for the whole queue still needs the key.
-* Apple Pay: Certificate and key filenames have to end with .pem, .crt, .cer, .key or .key.pw and are always located in the cert directory of the module. Paths to other directories are no longer accepted. If such a path is configured, Apple Pay is not available until the filename of a file in the cert directory is entered.
+* Apple Pay: Certificate and key filenames have to end with .pem, .crt, .cer, .key or .key.pw and are always located in var/fcpayone/cert/ in the shop root. Paths to other directories are no longer accepted. If such a path is configured, Apple Pay is not available until the filename of a file in this directory is entered.
 * SEPA mandate download: Guests can download the mandate of their order within the session of the order.
 * File storage: Apple Pay certificates and keys, SEPA mandates and the lock file of the status forwarding are stored in var/fcpayone/ in the shop root, so they are kept on module updates. Existing files are moved there from the module directory on first access. The web server needs write access to var/.
 * PayPal Express: If a guest account with the email of the PayPal account exists, a new guest account is created like in the regular guest checkout.
@@ -27,6 +27,14 @@ Bugfix(es)
 * Consumerscore: Fixed the update of the user credit rating after a consumerscore request.
 * PayPal Express: Fixed the search for an existing delivery address of a logged-in customer whose PayPal shipping address differs from the billing address. The checkout returned to the basket with an error. Only addresses of this customer are used.
 * SEPA mandate download: PHP errors are no longer written to error.log in the current directory.
+* Klarna: Order lines and order amounts are sent as rounded cent values. The total of an order line is no longer multiplied by the quantity a second time.
+* Capture/debit: Vouchers and discounts are rounded to cents and subtracted from the amount of the request.
+* PayPal Express: The PayPal shipping address is only treated as the address of the logged-in customer if all address fields match. Otherwise a delivery address is created.
+
+Maintenance
+
+* compatibility with OXID eShop 7.6 established
+* tested with OXID eShop 7.6.0
 
 ==1.5.3==
 
