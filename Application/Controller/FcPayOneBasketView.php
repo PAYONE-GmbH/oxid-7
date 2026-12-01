@@ -82,7 +82,6 @@ class FcPayOneBasketView extends FcPayOneBasketView_parent
         $sMessage = $this->_oFcPoHelper->fcpoGetRequestParameter('fcpoerror');
         if ($sMessage) {
             $oLang = $this->_oFcPoHelper->fcpoGetLang();
-            $sMessage = urldecode($sMessage);
             $sMessage = $oLang->translateString($sMessage);
             $mReturn = $sMessage;
             $this->_oFcPoHelper->fcpoDeleteSessionVariable('payerrortext');

@@ -534,8 +534,8 @@
                 <dt>
                     <select class="select" multiple size="4" name="confarrs[aFCPODebitCountries][]" {{ readonly }}>
                         {% for oCountry in oView.fcpoGetCountryList() %}
-                        <option value="{{ oCountry.oxcountry__oxid.value|raw }}" {% if oCountry.selected %}
-                                selected{% endif %}>{{ oCountry.oxcountry__oxtitle.value|raw }}
+                        <option value="{{ oCountry.oxcountry__oxid.value }}" {% if oCountry.selected %}
+                                selected{% endif %}>{{ oCountry.oxcountry__oxtitle.value }}
                         </option>
                         {% endfor %}
                     </select>

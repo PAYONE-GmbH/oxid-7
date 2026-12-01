@@ -132,14 +132,10 @@ class FcPayOneLog extends FcPayOneAdminDetails
             return;
         }
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
-        $sPortalKey = $oConfig->getConfigParam('sFCPOPortalKey');
-        $sKey = md5((string)$sPortalKey);
-
-        $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
         $sShopUrl = $oConfig->getShopUrl();
         $sSslShopUrl = $oConfig->getSslShopUrl();
 
-        $sParams = $this->_addParam('key', $sKey);
+        $sParams = $this->_addParam('token', $this->getViewConfig()->fcpoGetForwardToken((string)$sStatusmessageId));
         $sParams .= $this->_addParam('statusmessageid', $sStatusmessageId);
         $sParams = substr($sParams, 1);
         $sBaseUrl = (empty($sSslShopUrl)) ? $sShopUrl : $sSslShopUrl;
@@ -150,8 +146,8 @@ class FcPayOneLog extends FcPayOneAdminDetails
         curl_setopt($oCurl, CURLOPT_POST, 1);
         curl_setopt($oCurl, CURLOPT_POSTFIELDS, $sParams);
 
-        curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, false);
+        curl_setopt($oCurl, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($oCurl, CURLOPT_SSL_VERIFYHOST, 2);
 
         curl_exec($oCurl);
         curl_close($oCurl);

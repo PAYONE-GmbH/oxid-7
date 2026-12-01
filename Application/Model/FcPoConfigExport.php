@@ -22,7 +22,6 @@ namespace Fatchip\PayOne\Application\Model;
 
 use Doctrine\DBAL\Connection;
 use Exception;
-use Fatchip\PayOne\FcCheckChecksum;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use JsonException;
 use OxidEsales\Eshop\Application\Model\Country;
@@ -167,7 +166,6 @@ class FcPoConfigExport extends BaseModel
             $sXml .= $this->_fcpoGetShopXmlClearingTypes($_aShopConfig);
             $sXml .= $this->_fcpoGetShopXmlProtect();
             $sXml .= $this->_fcpoGetShopXmlMisc();
-            $sXml .= $this->_fcpoGetShopXmlChecksums();
             $sXml .= $this->_sT . '</shop>' . $this->_sN;
         }
 
@@ -247,9 +245,9 @@ class FcPoConfigExport extends BaseModel
 
                 if ($sVarType == "arr") {
                     if (in_array($sVarName, $this->_aSkipMultiline)) {
-                        $this->_aConfArrs[$sVarName] = unserialize($sVarVal);
-                    } elseif (unserialize($sVarVal)) {
-                        $this->_aConfArrs[$sVarName] = $oStr->htmlentities($this->_arrayToMultiline(unserialize($sVarVal)));
+                        $this->_aConfArrs[$sVarName] = unserialize($sVarVal, ['allowed_classes' => false]);
+                    } elseif (unserialize($sVarVal, ['allowed_classes' => false])) {
+                        $this->_aConfArrs[$sVarName] = $oStr->htmlentities($this->_arrayToMultiline(unserialize($sVarVal, ['allowed_classes' => false])));
                     }
                 }
             }
@@ -694,77 +692,6 @@ class FcPoConfigExport extends BaseModel
         }
 
         return $aForwardings;
-    }
-
-    /**
-     * Returns shop specific checksum part of xml
-     *
-     * @return string
-     * @throws JsonException
-     */
-    protected function _fcpoGetShopXmlChecksums(): string
-    {
-        $sXml = $this->_sT . $this->_sT . "<checksums>" . $this->_sN;
-        $mUrlOpen = $this->_oFcPoHelper->fcpoIniGet('allow_url_fopen');
-        $blCurlAvailable = $this->_oFcPoHelper->fcpoFunctionExists('curl_init');
-
-        if ($mUrlOpen == 0) {
-            $sXml .= $this->_sT . $this->_sT . $this->_sT . "<status>Cant verify checksums, allow_url_fopen is not activated on customer-server</status>" . $this->_sN;
-        } elseif (!$blCurlAvailable) {
-            $sXml .= $this->_sT . $this->_sT . $this->_sT . "<status>Cant verify checksums, curl is not activated on customer-server</status>" . $this->_sN;
-        } else {
-            $aErrors = $this->_getChecksumErrors();
-            if ($aErrors === false) {
-                $sXml .= $this->_sT . $this->_sT . $this->_sT . "<status>Correct</status>" . $this->_sN;
-            } elseif (is_array($aErrors) && $aErrors !== []) {
-                $sXml .= $this->_sT . $this->_sT . $this->_sT . "<status>Error</status>" . $this->_sN;
-                $sXml .= $this->_sT . $this->_sT . $this->_sT . "<errors>" . $this->_sN;
-                foreach ($aErrors as $aError) {
-                    $sXml .= $this->_sT . $this->_sT . $this->_sT . $this->_sT . "<error>" . base64_encode((string)$aError) . "</error>" . $this->_sN;
-                }
-                $sXml .= $this->_sT . $this->_sT . $this->_sT . "</errors>" . $this->_sN;
-            }
-        }
-
-        return $sXml . ($this->_sT . $this->_sT . "</checksums>" . $this->_sN);
-    }
-
-    /**
-     * Returns collected checksum errors if there are any
-     *
-     * @return array|bool|null
-     * @throws JsonException
-     */
-    protected function _getChecksumErrors(): array|bool|null
-    {
-        $blCheckSumAvailable = $this->_oFcPoHelper->fcpoCheckClassExists(FcCheckChecksum::class);
-        if ($blCheckSumAvailable) {
-            $sResult = $this->_fcpoGetCheckSumResult();
-            if ($sResult == 'correct') {
-                return false;
-            } else {
-                $aErrors = json_decode(stripslashes($sResult));
-                if (is_array($aErrors)) {
-                    return $aErrors;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Method returns the checksum result
-     *
-     * @return string
-     * @throws JsonException
-     * @throws Exception
-     */
-    protected function _fcpoGetCheckSumResult(): string
-    {
-        $sIncludePath = VENDOR_PATH . 'payone-gmbh/oxid-7/FcCheckChecksum.php';
-        $oScript = $this->_oFcPoHelper->fcpoGetInstance(FcCheckChecksum::class, $sIncludePath);
-
-        return $oScript->checkChecksumXml();
     }
 
 }

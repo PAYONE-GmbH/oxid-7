@@ -16,6 +16,7 @@ use OxidEsales\Eshop\Application\Model\User;
 use OxidEsales\Eshop\Core\Config;
 use OxidEsales\Eshop\Core\Field;
 use OxidEsales\Eshop\Core\Session;
+use OxidEsales\Eshop\Core\Utils;
 use OxidEsales\Eshop\Core\UtilsObject;
 use OxidEsales\Eshop\Core\UtilsView;
 
@@ -213,24 +214,81 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $this->assertEquals('MRS', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetSal', ['someFirstName']));
     }
 
-    public function testFcpoIsSamePayPalUser()
+    public function testFcpoIsSamePayPalUser_ReturnsTrueWhenAllAddressFieldsMatch()
     {
-        $oFcPayOneOrderView = new FcPayOneOrderView();
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByCode'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturn('countryId');
 
         $aResponseParam = [
             'add_paydata[shipping_firstname]' => 'someFirstName',
             'add_paydata[shipping_lastname]' => 'someLastName',
             'add_paydata[shipping_city]' => 'someCity',
-            'add_paydata[shipping_street]' => 'someStreet',
+            'add_paydata[shipping_street]' => 'someStreet 123',
+            'add_paydata[shipping_addressaddition]' => 'someAddition',
+            'add_paydata[shipping_zip]' => 'someZip',
+            'add_paydata[shipping_country]' => 'DE',
         ];
 
-        $oMockUserParam = $this->getMockBuilder(User::class)->disableOriginalConstructor()->getMock();
-        $oMockUserParam->oxuser__oxfname = new Field('someOtherFirstName');
-        $oMockUserParam->oxuser__oxlname = new Field('someOtherLastName');
-        $oMockUserParam->oxuser__oxcity = new Field('someOtherCity');
+        $oMockUserParam = $this->getMockBuilder(User::class)->setMethods(['load'])->disableOriginalConstructor()->getMock();
+        $oMockUserParam->oxuser__oxfname = new Field('someFirstName');
+        $oMockUserParam->oxuser__oxlname = new Field('someLastName');
+        $oMockUserParam->oxuser__oxcity = new Field('someCity');
         $oMockUserParam->oxuser__oxstreet = new Field('someStreet');
+        $oMockUserParam->oxuser__oxstreetnr = new Field('123');
+        $oMockUserParam->oxuser__oxaddinfo = new Field('someAddition');
+        $oMockUserParam->oxuser__oxzip = new Field('someZip');
+        $oMockUserParam->oxuser__oxcountryid = new Field('countryId');
 
-        $this->assertEquals(true, $this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponseParam]));
+        $this->assertTrue($this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponseParam]));
+    }
+
+    public function testFcpoIsSamePayPalUser_ReturnsFalseWhenAnyAddressFieldDiffers()
+    {
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByCode'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturnMap([
+            ['DE', 'countryId'],
+            ['AT', 'otherCountryId'],
+        ]);
+
+        $aResponseParam = [
+            'add_paydata[shipping_firstname]' => 'someFirstName',
+            'add_paydata[shipping_lastname]' => 'someLastName',
+            'add_paydata[shipping_city]' => 'someCity',
+            'add_paydata[shipping_street]' => 'someStreet 123',
+            'add_paydata[shipping_addressaddition]' => 'someAddition',
+            'add_paydata[shipping_zip]' => 'someZip',
+            'add_paydata[shipping_country]' => 'DE',
+        ];
+
+        $oMockUserParam = $this->getMockBuilder(User::class)->setMethods(['load'])->disableOriginalConstructor()->getMock();
+        $oMockUserParam->oxuser__oxfname = new Field('someFirstName');
+        $oMockUserParam->oxuser__oxlname = new Field('someLastName');
+        $oMockUserParam->oxuser__oxcity = new Field('someCity');
+        $oMockUserParam->oxuser__oxstreet = new Field('someStreet');
+        $oMockUserParam->oxuser__oxstreetnr = new Field('123');
+        $oMockUserParam->oxuser__oxaddinfo = new Field('someAddition');
+        $oMockUserParam->oxuser__oxzip = new Field('someZip');
+        $oMockUserParam->oxuser__oxcountryid = new Field('countryId');
+
+        $aDifferentAddressResponses = [
+            ['add_paydata[shipping_firstname]' => 'otherFirstName'],
+            ['add_paydata[shipping_lastname]' => 'otherLastName'],
+            ['add_paydata[shipping_city]' => 'otherCity'],
+            ['add_paydata[shipping_street]' => 'otherStreet 123'],
+            ['add_paydata[shipping_street]' => 'someStreet 124'],
+            ['add_paydata[shipping_addressaddition]' => 'otherAddition'],
+            ['add_paydata[shipping_zip]' => 'otherZip'],
+            ['add_paydata[shipping_country]' => 'AT'],
+        ];
+
+        foreach ($aDifferentAddressResponses as $aDifferentAddress) {
+            $aResponse = array_merge($aResponseParam, $aDifferentAddress);
+            $this->assertFalse($this->invokeMethod($oFcPayOneOrderView, '_fcpoIsSamePayPalUser', [$oMockUserParam, $aResponse]));
+        }
     }
 
     public function testFcpoHandlePaypalExpressUser_RemoveAddressFromSession()
@@ -495,6 +553,76 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $this->assertEquals($mExpect, $mResponse);
     }
 
+    /**
+     * Returns the order view for _handlePayPalExpressCall with the given session and request token
+     *
+     * @param array $aSession
+     * @param string|null $sRequestToken
+     * @param array $aRedirects
+     * @return FcPayOneOrderView
+     */
+    protected function getPayPalExpressRetryTestObject(array &$aSession, ?string $sRequestToken, array &$aRedirects): FcPayOneOrderView
+    {
+        $oMockUtils = $this->getMockBuilder(Utils::class)
+            ->setMethods(['redirect'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockUtils->method('redirect')->willReturnCallback(function ($sUrl) use (&$aRedirects) {
+            $aRedirects[] = $sUrl;
+        });
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturnCallback(function ($sName) use (&$aSession) {
+            return $aSession[$sName] ?? null;
+        });
+        $oFcPoHelper->method('fcpoDeleteSessionVariable')->willReturnCallback(function ($sName) use (&$aSession) {
+            unset($aSession[$sName]);
+        });
+        $oFcPoHelper->method('fcpoGetRequestParameter')->willReturnMap([['fcpotoken', $sRequestToken]]);
+        $oFcPoHelper->method('fcpoGetUtils')->willReturn($oMockUtils);
+
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['getUser'])
+            ->disableOriginalConstructor()->getMock();
+        $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
+
+        return $oFcPayOneOrderView;
+    }
+
+    public function testHandlePayPalExpressCall_RetryReturnFromPayPal()
+    {
+        $aSession = [
+            'fcpoPayPalExpressToken' => 'someToken',
+            'blFcpoPayonePayPalExpressRetry' => true,
+            'blFcpoPayonePayPalSuccessUrl' => 'someSuccessUrl',
+        ];
+        $aRedirects = [];
+        $oFcPayOneOrderView = $this->getPayPalExpressRetryTestObject($aSession, 'someToken', $aRedirects);
+
+        $this->invokeMethod($oFcPayOneOrderView, '_handlePayPalExpressCall', [PayPal::PPE_V2_EXPRESS]);
+
+        $this->assertEquals(['someSuccessUrl'], $aRedirects);
+        $this->assertEquals([], $aSession);
+    }
+
+    public function testHandlePayPalExpressCall_RetryWithoutToken()
+    {
+        $aSession = [
+            'fcpoPayPalExpressToken' => 'someToken',
+            'blFcpoPayonePayPalExpressRetry' => true,
+            'blFcpoPayonePayPalSuccessUrl' => 'someSuccessUrl',
+        ];
+        $aRedirects = [];
+
+        foreach ([null, 'otherToken'] as $sRequestToken) {
+            $oFcPayOneOrderView = $this->getPayPalExpressRetryTestObject($aSession, $sRequestToken, $aRedirects);
+            $this->invokeMethod($oFcPayOneOrderView, '_handlePayPalExpressCall', [PayPal::PPE_V2_EXPRESS]);
+        }
+
+        $this->assertEquals([], $aRedirects);
+        $this->assertEquals('someToken', $aSession['fcpoPayPalExpressToken']);
+        $this->assertEquals('someSuccessUrl', $aSession['blFcpoPayonePayPalSuccessUrl']);
+    }
+
     public function testFcpoMandateAcceptanceNeeded_Yes()
     {
         $oFcPayOneOrderView = new FcPayOneOrderView();
@@ -583,6 +711,7 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $oFcPayOneOrderView->method('_fcpoSplitAddress')->willReturn(['MyStreet', '123']);
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->expects($this->once())->method('fcpoSetSessionVariable')->with('deladrid', 'someAddressId');
         $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
 
         $aMockResponse = ['add_paydata[shipping_addressaddition]' => 'someAddition'];
@@ -628,7 +757,9 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
         $oMockOrder = $this->getMockBuilder(Order::class)
             ->setMethods(['fcpoGetAddressIdByResponse'])
             ->disableOriginalConstructor()->getMock();
-        $oMockOrder->method('fcpoGetAddressIdByResponse')->willReturn('someAddressId');
+        $oMockOrder->expects($this->once())->method('fcpoGetAddressIdByResponse')
+            ->with($this->anything(), 'MyStreet', '123', 'someUserId')
+            ->willReturn('someAddressId');
 
         $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
         $oFcPoHelper->method('getFactoryObject')->willReturn($oMockOrder);
@@ -636,6 +767,49 @@ class FcPayOneOrderViewTest extends FcBaseUnitTestCase
 
         $aMockResponse = ['add_paydata[shipping_street]' => 'MyStreet 123'];
 
-        $this->assertEquals('someAddressId', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetExistingPayPalAddressId', [$aMockResponse]));
+        $this->assertEquals('someAddressId', $this->invokeMethod($oFcPayOneOrderView, '_fcpoGetExistingPayPalAddressId', [$aMockResponse, 'someUserId']));
+    }
+
+    public function testFcpoCreateUserByResponse_CreatesNewGuest()
+    {
+        $oMockUser = $this->getMockBuilder(User::class)
+            ->setMethods(['load', 'save', 'createUser', 'addToGroup', 'fcpoUnsetGroups'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockUser->expects($this->never())->method('load');
+        $oMockUser->expects($this->never())->method('save');
+        $oMockUser->expects($this->once())->method('createUser')->willReturn(true);
+        $oMockUser->expects($this->once())->method('addToGroup')->with('oxidnotyetordered');
+
+        $oFcPayOneOrderView = $this->getMockBuilder(FcPayOneOrderView::class)
+            ->setMethods(['_fcpoGetIdByUserName', '_fcpoGetIdByCode', '_fcpoGetSal'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneOrderView->expects($this->never())->method('_fcpoGetIdByUserName');
+        $oFcPayOneOrderView->method('_fcpoGetIdByCode')->willReturn('someCountryId');
+        $oFcPayOneOrderView->method('_fcpoGetSal')->willReturn('MR');
+
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('getFactoryObject')->willReturn($oMockUser);
+        $oFcPoHelper->method('fcpoGetSessionVariable')->willReturn(PayPal::PPE_V2_EXPRESS);
+        $oFcPoHelper->expects($this->once())->method('fcpoDeleteSessionVariable')->with('deladrid');
+        $this->invokeSetAttribute($oFcPayOneOrderView, '_oFcPoHelper', $oFcPoHelper);
+
+        $aResponse = [
+            'add_paydata[email]' => 'guest@example.com',
+            'add_paydata[shipping_firstname]' => 'Some',
+            'add_paydata[shipping_lastname]' => 'Guest',
+            'add_paydata[shipping_street]' => 'Somestreet 1',
+            'add_paydata[shipping_city]' => 'Somecity',
+            'add_paydata[shipping_zip]' => '12345',
+            'add_paydata[shipping_country]' => 'DE',
+        ];
+
+        $oUser = $this->invokeMethod($oFcPayOneOrderView, '_fcpoCreateUserByResponse', [$aResponse]);
+
+        $this->assertSame($oMockUser, $oUser);
+        $this->assertEquals('guest@example.com', $oUser->oxuser__oxusername->value);
+        $this->assertInstanceOf(Field::class, $oUser->oxuser__oxustid);
+        $this->assertSame('', $oUser->oxuser__oxustid->value);
+        $this->assertInstanceOf(Field::class, $oUser->oxuser__oxfax);
+        $this->assertSame('', $oUser->oxuser__oxfax->value);
     }
 }

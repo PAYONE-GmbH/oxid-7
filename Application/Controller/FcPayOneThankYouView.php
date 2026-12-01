@@ -101,11 +101,6 @@ class FcPayOneThankYouView extends FcPayOneThankYouView_parent
                 $oPORequest = $this->_oFcPoHelper->getFactoryObject(FcPoRequest::class);
                 $sPdfUrl = $oPORequest->sendRequestGetFile($oOrder->getId(), $sMandateIdentification, $sMode);
             }
-
-            $oUser = $this->getUser();
-            if (!$oUser || !$oUser->oxuser__oxpassword->value) {
-                $sPdfUrl .= '&uid=' . $this->_oFcPoHelper->fcpoGetSessionVariable('sFcpoUserId');
-            }
         }
         $this->_sMandatePdfUrl = $sPdfUrl;
         $this->_oFcPoHelper->fcpoDeleteSessionVariable('fcpoMandate');
@@ -130,20 +125,39 @@ class FcPayOneThankYouView extends FcPayOneThankYouView_parent
     }
 
     /**
-     * Sets userid into session before triggering the parent method
+     * Remembers the order for the mandate download before triggering the parent method
      *
      * @return string
      */
     public function render()
     {
-        $oUser = $this->getUser();
-        if ($oUser) {
-            $this->_oFcPoHelper->fcpoSetSessionVariable('sFcpoUserId', $oUser->getId());
-        }
+        $this->_fcpoSetMandateOrderId();
 
         $this->_fcpoDeleteSessionVariablesOnOrderFinish();
 
         return parent::render();
+    }
+
+    /**
+     * Guests have no account to download the mandate later on, so the id of
+     * the finished guest order is kept in session for the mandate download
+     *
+     * @return void
+     */
+    protected function _fcpoSetMandateOrderId(): void
+    {
+        $this->_oFcPoHelper->fcpoDeleteSessionVariable('sFcpoMandateOrderId');
+
+        $oUser = $this->getUser();
+        $oOrder = $this->getOrder();
+        if (!$oUser || !$oOrder) {
+            return;
+        }
+
+        $blIsGuest = ($oUser->oxuser__oxpassword->value == '');
+        if ($blIsGuest) {
+            $this->_oFcPoHelper->fcpoSetSessionVariable('sFcpoMandateOrderId', $oOrder->getId());
+        }
     }
 
     /**

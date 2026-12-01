@@ -58,7 +58,7 @@ class FcPayOneThankYouViewTest extends FcBaseUnitTestCase
         $this->invokeSetAttribute($oFcPayOneThankYouView, '_oFcPoHelper', $oFcPoHelper);
         $this->invokeSetAttribute($oMockPayment, '_oFcPoHelper', $oFcPoHelper);
 
-        $sExpect = 'https://www.someshopurl.org/index.php?cl=FcPayOneMandateDownload&id=someId&uid=someUserId';
+        $sExpect = 'https://www.someshopurl.org/index.php?cl=FcPayOneMandateDownload&id=someId';
 
         $this->assertEquals($sExpect, $oFcPayOneThankYouView->fcpoGetMandatePdfUrl());
     }
@@ -110,7 +110,7 @@ class FcPayOneThankYouViewTest extends FcBaseUnitTestCase
         $oFcPoHelper->method('fcpoGetConfig')->willReturn($oMockConfig);
         $this->invokeSetAttribute($oFcPayOneThankYouView, '_oFcPoHelper', $oFcPoHelper);
 
-        $sExpect = 'https://www.someurl.org/somepdf.pdf&uid=someUserId';
+        $sExpect = 'https://www.someurl.org/somepdf.pdf';
 
         $this->assertEquals($sExpect, $oFcPayOneThankYouView->fcpoGetMandatePdfUrl());
     }
@@ -155,6 +155,52 @@ class FcPayOneThankYouViewTest extends FcBaseUnitTestCase
         $this->invokeSetAttribute($oFcPayOneThankYouView, '_oBasket', $oMockBasket);
 
         $this->assertEquals('page/checkout/thankyou', $oFcPayOneThankYouView->render());
+    }
+
+    public function testFcpoSetMandateOrderId_Guest()
+    {
+        $aSession = $this->_fcpoSetMandateOrderId('');
+        $this->assertEquals(['sFcpoMandateOrderId' => 'someOrderId'], $aSession);
+    }
+
+    public function testFcpoSetMandateOrderId_RegisteredUser()
+    {
+        $aSession = $this->_fcpoSetMandateOrderId('somePasswordHash');
+        $this->assertEquals([], $aSession);
+    }
+
+    /**
+     * Calls _fcpoSetMandateOrderId and returns the session variables set by it
+     *
+     * @param string $sPassword
+     * @return array
+     */
+    protected function _fcpoSetMandateOrderId($sPassword)
+    {
+        $oMockUser = oxNew(User::class);
+        $oMockUser->oxuser__oxpassword = new Field($sPassword);
+
+        $oMockOrder = $this->getMockBuilder(Order::class)
+            ->setMethods(['getId'])
+            ->disableOriginalConstructor()->getMock();
+        $oMockOrder->method('getId')->willReturn('someOrderId');
+
+        $oFcPayOneThankYouView = $this->getMockBuilder(FcPayOneThankYouView::class)
+            ->setMethods(['getUser', 'getOrder'])
+            ->disableOriginalConstructor()->getMock();
+        $oFcPayOneThankYouView->method('getUser')->willReturn($oMockUser);
+        $oFcPayOneThankYouView->method('getOrder')->willReturn($oMockOrder);
+
+        $aSession = [];
+        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
+        $oFcPoHelper->method('fcpoSetSessionVariable')->willReturnCallback(function ($sName, $mValue) use (&$aSession) {
+            $aSession[$sName] = $mValue;
+        });
+        $this->invokeSetAttribute($oFcPayOneThankYouView, '_oFcPoHelper', $oFcPoHelper);
+
+        $this->invokeMethod($oFcPayOneThankYouView, '_fcpoSetMandateOrderId');
+
+        return $aSession;
     }
 
     public function testFcpoDeleteSessionVariablesOnOrderFinish()

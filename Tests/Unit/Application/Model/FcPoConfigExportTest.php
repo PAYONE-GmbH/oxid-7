@@ -83,54 +83,6 @@ class FcPoConfigExportTest extends FcBaseUnitTestCase
         $oFcPoConfigExport->fcpoExportConfig();
     }
 
-    public function testGetChecksumErrors_Valid()
-    {
-        $oFcPoConfigExport = $this->getMockBuilder(FcPoConfigExport::class)
-            ->setMethods(['_fcpoGetCheckSumResult'])
-            ->disableOriginalConstructor()->getMock();
-        $oFcPoConfigExport->method('_fcpoGetCheckSumResult')->willReturn('correct');
-
-        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
-        $oFcPoHelper->method('fcpoCheckClassExists')->willReturn(true);
-        $this->invokeSetAttribute($oFcPoConfigExport, '_oFcPoHelper', $oFcPoHelper);
-
-        $this->assertFalse($this->invokeMethod($oFcPoConfigExport, '_getChecksumErrors'));
-    }
-
-    public function testGetChecksumErrors_Invalid()
-    {
-        $aResponse = ['unittests are fun', 'next message with some content'];
-        $sResponse = json_encode($aResponse);
-
-        $oFcPoConfigExport = $this->getMockBuilder(FcPoConfigExport::class)
-            ->setMethods(['_fcpoGetCheckSumResult'])
-            ->disableOriginalConstructor()->getMock();
-        $oFcPoConfigExport->method('_fcpoGetCheckSumResult')->willReturn($sResponse);
-
-        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
-        $oFcPoHelper->method('fcpoCheckClassExists')->willReturn(true);
-        $this->invokeSetAttribute($oFcPoConfigExport, '_oFcPoHelper', $oFcPoHelper);
-
-        $this->assertEquals($aResponse, $this->invokeMethod($oFcPoConfigExport, '_getChecksumErrors'));
-    }
-
-    public function testGetChecksumErrors_ClassNotExists()
-    {
-        $aResponse = ['unittests are fun', 'next message with some content'];
-        $sResponse = json_encode($aResponse);
-
-        $oFcPoConfigExport = $this->getMockBuilder(FcPoConfigExport::class)
-            ->setMethods(['_fcpoGetCheckSumResult'])
-            ->disableOriginalConstructor()->getMock();
-        $oFcPoConfigExport->method('_fcpoGetCheckSumResult')->willReturn($sResponse);
-
-        $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
-        $oFcPoHelper->method('fcpoCheckClassExists')->willReturn(false);
-        $this->invokeSetAttribute($oFcPoConfigExport, '_oFcPoHelper', $oFcPoHelper);
-
-        $this->assertEquals(null, $this->invokeMethod($oFcPoConfigExport, '_getChecksumErrors'));
-    }
-
     public function testFcpoGetConfigXml()
     {
         $oFcPoConfigExport = $this->getMockBuilder(FcPoConfigExport::class)
@@ -142,7 +94,6 @@ class FcPoConfigExportTest extends FcBaseUnitTestCase
                 '_fcpoGetShopXmlClearingTypes',
                 '_fcpoGetShopXmlProtect',
                 '_fcpoGetShopXmlMisc',
-                '_fcpoGetShopXmlChecksums',
             ])
             ->disableOriginalConstructor()->getMock();
         $oFcPoConfigExport->method('_fcpoGetShopXmlGeneric')->willReturn('');
@@ -151,7 +102,6 @@ class FcPoConfigExportTest extends FcBaseUnitTestCase
         $oFcPoConfigExport->method('_fcpoGetShopXmlClearingTypes')->willReturn('');
         $oFcPoConfigExport->method('_fcpoGetShopXmlProtect')->willReturn('');
         $oFcPoConfigExport->method('_fcpoGetShopXmlMisc')->willReturn('');
-        $oFcPoConfigExport->method('_fcpoGetShopXmlChecksums')->willReturn('');
 
         $aShopConfigs = [['someIndex' => 'someValue']];
         $this->invokeSetAttribute($oFcPoConfigExport, '_aShopConfigs', $aShopConfigs);
@@ -272,47 +222,6 @@ class FcPoConfigExportTest extends FcBaseUnitTestCase
         $aResponse = $aExpect = $this->invokeMethod($oFcPoConfigExport, '_fcpoGetShopXmlMisc');
         $this->assertEquals($aExpect, $aResponse);
         $this->_fcpoTruncateTable('fcpostatusforwarding');
-    }
-
-    public function testFcpoGetShopXmlChecksums()
-    {
-        $aTestSetups = [
-            [
-                'return_getChecksumErrors' => false,
-                'returnfcpoIniGet' => '0',
-                'returnfcpoFunctionExists' => false
-            ],
-            [
-                'return_getChecksumErrors' => ['someError'],
-                'returnfcpoIniGet' => '1',
-                'returnfcpoFunctionExists' => false
-            ],
-            [
-                'return_getChecksumErrors' => ['someError'],
-                'returnfcpoIniGet' => '1',
-                'returnfcpoFunctionExists' => true
-            ],
-            [
-                'return_getChecksumErrors' => false,
-                'returnfcpoIniGet' => '1',
-                'returnfcpoFunctionExists' => true
-            ],
-        ];
-
-        foreach ($aTestSetups as $aTestSetup) {
-            $oFcPoConfigExport = $this->getMockBuilder(FcPoConfigExport::class)
-                ->setMethods(['_getChecksumErrors'])
-                ->disableOriginalConstructor()->getMock();
-            $oFcPoConfigExport->method('_getChecksumErrors')->willReturn($aTestSetup['return_getChecksumErrors']);
-
-            $oFcPoHelper = $this->getMockBuilder(FcPoHelper::class)->disableOriginalConstructor()->getMock();
-            $oFcPoHelper->method('fcpoIniGet')->willReturn($aTestSetup['returnfcpoIniGet']);
-            $oFcPoHelper->method('fcpoFunctionExists')->willReturn($aTestSetup['returnfcpoFunctionExists']);
-            $this->invokeSetAttribute($oFcPoConfigExport, '_oFcPoHelper', $oFcPoHelper);
-
-            $aResponse = $aExpect = $this->invokeMethod($oFcPoConfigExport, '_fcpoGetShopXmlChecksums');
-            $this->assertEquals($aExpect, $aResponse);
-        }
     }
 
     public function testGetPaymentTypes()

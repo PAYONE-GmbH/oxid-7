@@ -39,4 +39,14 @@ class FcPoRequestLogTest extends FcBaseUnitTestCase
 
         $this->assertEquals($aMockData, $this->invokeMethod($oFcPoRequestLog, 'getArray', [$sMockData]));
     }
+
+    public function testGetArray_NoObjects()
+    {
+        $oFcPoRequestLog = new FcPoRequestLog();
+
+        $sMockData = serialize(['request' => new \ArrayObject(['someValue'])]);
+        $aResult = $this->invokeMethod($oFcPoRequestLog, 'getArray', [$sMockData]);
+
+        $this->assertInstanceOf(\__PHP_Incomplete_Class::class, $aResult['request']);
+    }
 }

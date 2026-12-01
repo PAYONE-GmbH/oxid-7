@@ -71,7 +71,7 @@ class FcPoRequestLog extends BaseModel
      */
     protected function getArray(string $sParam): bool|array
     {
-        $aArray = unserialize($sParam);
+        $aArray = unserialize($sParam, ['allowed_classes' => false]);
 
         return (is_array($aArray)) ? $aArray : false;
     }

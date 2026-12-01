@@ -39,6 +39,7 @@ use OxidEsales\Eshop\Core\Base;
 use OxidEsales\Eshop\Core\Exception\DatabaseConnectionException;
 use OxidEsales\Eshop\Core\Exception\DatabaseErrorException;
 use OxidEsales\Eshop\Core\Exception\LanguageNotFoundException;
+use OxidEsales\Eshop\Core\ViewConfig;
 
 class FcPoRequest extends Base
 {
@@ -1533,6 +1534,7 @@ class FcPoRequest extends Base
      * @param string|false $sRedirectFunction
      * @param string $sToken
      * @param string $sDeliveryMD5
+     * @param string $sTokenSessionVariable
      * @return void
      */
     protected function _addRedirectUrls(
@@ -1540,9 +1542,10 @@ class FcPoRequest extends Base
         string $sRefNr = '',
         mixed  $sRedirectFunction = false,
         string $sToken = '',
-        string $sDeliveryMD5 = ''
+        string $sDeliveryMD5 = '',
+        string $sTokenSessionVariable = 'fcpoSuccessToken'
     ): void {
-        $this->addParameter('successurl', Redirect::getInstance()->getSuccessUrl($sRefNr, $sRedirectFunction, $sToken, $sDeliveryMD5));
+        $this->addParameter('successurl', Redirect::getInstance()->getSuccessUrl($sRefNr, $sRedirectFunction, $sToken, $sDeliveryMD5, $sTokenSessionVariable));
         $this->addParameter('errorurl', Redirect::getInstance()->getErrorUrl($sAbortClass));
         $this->addParameter('backurl', Redirect::getInstance()->getCancelUrl($sAbortClass));
     }
@@ -1644,7 +1647,9 @@ class FcPoRequest extends Base
             $oBasket = $oSession->getBasket();
             if ($oBasket && count($oBasket->getVouchers()) > 0) {
                 foreach ($oBasket->getVouchers() as $oVoucher) {
-                    $this->addInvoicePosition($i, $oVoucher->sVoucherNr, ($oVoucher->dVoucherdiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_VOUCHER', null, false), 0);
+                    $dVoucherDiscount = round($oVoucher->dVoucherdiscount, 2);
+                    $this->addInvoicePosition($i, $oVoucher->sVoucherNr, ($dVoucherDiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_VOUCHER', null, false), 0);
+                    $dAmount -= $dVoucherDiscount;
                     $i++;
                 }
             } elseif ($oOrder->oxorder__oxvoucherdiscount->value != 0 && (empty($aPositions) || ($blDebit === false || array_key_exists('oxvoucherdiscount', $aPositions) !== false))) {
@@ -1653,8 +1658,9 @@ class FcPoRequest extends Base
                 $i++;
             }
             if ($oOrder->oxorder__oxdiscount->value != 0 && (empty($aPositions) || ($blDebit === false || array_key_exists('oxdiscount', $aPositions) !== false))) {
-                $this->addInvoicePosition($i, 'discount', (round($oOrder->oxorder__oxdiscount->value) * -1), 'voucher', 1, $oLang->translateString('FCPO_DISCOUNT', null, false), 0);
-                $dAmount += (round($oOrder->oxorder__oxdiscount->value, 2) * -1);
+                $dDiscount = round($oOrder->oxorder__oxdiscount->value, 2);
+                $this->addInvoicePosition($i, 'discount', ($dDiscount * -1), 'voucher', 1, $oLang->translateString('FCPO_DISCOUNT', null, false), 0);
+                $dAmount -= $dDiscount;
             }
         }
         return $dAmount;
@@ -1727,7 +1733,7 @@ class FcPoRequest extends Base
             return $aOutput;
         }
 
-        $sResponse = serialize($aOutput);
+        $sResponse = serialize($this->_fcpoGetLoggableParameters($aOutput));
         $this->_logRequest($sResponse, $aOutput['status']);
 
         return $aOutput;
@@ -1820,7 +1826,7 @@ class FcPoRequest extends Base
         $sPostUrl = escapeshellarg($aUrlArray['scheme'] . "://" . $aUrlArray['host'] . $aUrlArray['path']);
         $sPostData = escapeshellarg($aUrlArray['query']);
 
-        $sCommand = $sCurlPath . " -m 45 -k -d \"" . $sPostData . "\" " . $sPostUrl;
+        $sCommand = $sCurlPath . " -m 45 -d " . $sPostData . " " . $sPostUrl;
         $iSysOut = -1;
         exec($sCommand, $aResponse, $iSysOut);
         if ($iSysOut != 0) {
@@ -1928,6 +1934,26 @@ class FcPoRequest extends Base
     }
 
     /**
+     * Returns the parameters for the api log, access key and account or card data are shortened
+     *
+     * @param array $aParameters
+     * @return array
+     */
+    protected function _fcpoGetLoggableParameters(array $aParameters): array
+    {
+        $aShortenedParams = ['iban', 'bic', 'bankaccount', 'bankcode', 'pseudocardpan', 'truncatedcardpan', 'cardpan'];
+        foreach ($aParameters as $sName => $mValue) {
+            if ($sName === 'key' || $sName === 'cardcvc2' || $sName === 'cardexpiredate') {
+                $aParameters[$sName] = '***';
+            } elseif (in_array($sName, $aShortenedParams, true) && is_string($mValue)) {
+                $aParameters[$sName] = '***' . substr($mValue, -4);
+            }
+        }
+
+        return $aParameters;
+    }
+
+    /**
      * @param string $sResponse
      * @param string $sStatus
      * @return void
@@ -1937,7 +1963,7 @@ class FcPoRequest extends Base
     protected function _logRequest(string $sResponse, string $sStatus = ''): void
     {
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
-        $sRequest = serialize($this->_aParameters);
+        $sRequest = serialize($this->_fcpoGetLoggableParameters($this->_aParameters));
         $sQuery = " INSERT INTO fcporequestlog (
                         FCPO_REFNR, FCPO_REQUESTTYPE, FCPO_RESPONSESTATUS, FCPO_REQUEST, FCPO_RESPONSE, FCPO_PORTALID, FCPO_AID
                     ) VALUES (
@@ -2472,7 +2498,14 @@ class FcPoRequest extends Base
         if ($sPaymentType == PayPal::PPE_V2_EXPRESS) {
             $sRedirectFuntion = 'fcpoHandlePayPalExpressV2';
         }
-        $this->_addRedirectUrls('basket', false, $sRedirectFuntion);
+
+        // PayPal keeps the return urls of "setexpresscheckout" for the whole order,
+        // so the token of this url must not be replaced by later requests
+        $sTokenSessionVariable = 'fcpoPayPalExpressToken';
+        if (!empty($sWorkorderId)) {
+            $sTokenSessionVariable = '';
+        }
+        $this->_addRedirectUrls('basket', '', $sRedirectFuntion, '', '', $sTokenSessionVariable);
 
         return $this->send();
     }
@@ -3020,7 +3053,7 @@ class FcPoRequest extends Base
                 $oUser->save();
 
                 // setting it somehow is not saved, so save it this way
-                $sQuery = "UPDATE oxuser SET oxboni = :iNewBoni'$iNewBoni' WHERE oxid = :sOxid";
+                $sQuery = "UPDATE oxuser SET oxboni = :iNewBoni WHERE oxid = :sOxid";
                 $this->_oFcPoDb->executeStatement($sQuery, [
                     'iNewBoni' => $iNewBoni,
                     'sOxid' => $oUser->getId(),
@@ -3226,7 +3259,10 @@ class FcPoRequest extends Base
             $this->removeParameter('solution_version');
         }
 
-        $sDestinationFile = realpath(getShopBasePath() . '../' . 'vendor/payone-gmbh/oxid-7/mandates') . '/' .  $sMandateIdentification . '.pdf';
+        $oViewConf = oxNew(ViewConfig::class);
+        $sMandateDir = $oViewConf->fcpoGetDataDirPath() . 'mandates/';
+        $oViewConf->fcpoCreateDataDir($sMandateDir);
+        $sDestinationFile = $sMandateDir . basename($sMandateIdentification) . '.pdf';
 
         $aOptions = ['http' => ['header' => "Content-type: application/x-www-form-urlencoded\r\n", 'method' => 'POST', 'content' => http_build_query($this->_aParameters)]];
         $oContext = stream_context_create($aOptions);
@@ -3235,6 +3271,7 @@ class FcPoRequest extends Base
             file_put_contents($sDestinationFile, $oContent);
 
             if (file_exists($sDestinationFile)) {
+                chmod($sDestinationFile, 0600);
                 $sExists = $this->_oFcPoDb->fetchOne("SELECT oxorderid FROM fcpopdfmandates WHERE oxorderid = :sOrderId LIMIT 1", [
                     'sOrderId' => $sOrderId
                 ]);

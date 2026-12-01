@@ -33,6 +33,7 @@ use OxidEsales\Eshop\Application\Model\Payment;
 use OxidEsales\Eshop\Core\Exception\LanguageNotFoundException;
 use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\Eshop\Core\Theme;
+use OxidEsales\Facts\Facts;
 
 use function Fatchip\PayOne\getShopBasePath;
 
@@ -256,11 +257,14 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
     }
 
     /**
+     * Returns the url the PayPal button leads to after the approval.
+     * It is shown in the page, so it is created without token.
+     *
      * @return string
      */
     public function fcpoGetPayPalExpressSuccessUrl()
     {
-        return Redirect::getInstance()->getSuccessUrl(false, 'fcpoHandlePayPalExpressV2');
+        return Redirect::getInstance()->getSuccessUrl(false, 'fcpoHandlePayPalExpressV2', false, false, '');
     }
 
     /**
@@ -388,7 +392,28 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
     {
         $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
         $certificateFilename = $oConfig->getConfigParam('sFCPOAplCertificate');
-        return is_file($this->fcpoGetCertDirPath() . $certificateFilename);
+
+        if (!$this->fcpoIsValidAplFilename($certificateFilename)) {
+            return false;
+        }
+
+        return is_file($this->fcpoGetDataFilePath('cert', $certificateFilename));
+    }
+
+    /**
+     * Checks if the given name can be used as filename for the Apple Pay
+     * certificate or key inside the cert directory
+     *
+     * @param mixed $sFilename
+     * @return bool
+     */
+    public function fcpoIsValidAplFilename(mixed $sFilename): bool
+    {
+        if (!is_string($sFilename)) {
+            return false;
+        }
+
+        return (bool)preg_match('/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.(pem|crt|cer|key|key\.pw)$/i', $sFilename);
     }
 
     /**
@@ -398,10 +423,119 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
      */
     public function fcpoGetCertDirPath(): string
     {
-        return $this->getModulePath('fcpayone') . 'cert/';
+        return $this->fcpoGetDataDirPath() . 'cert/';
     }
 
     /**
+     * Returns the directory for files of the module which have to be kept
+     * outside of the module directory (not replaced by updates, not reachable from the web)
+     *
+     * @return string
+     */
+    public function fcpoGetDataDirPath(): string
+    {
+        $oFacts = new Facts();
+
+        return $oFacts->getShopRootPath() . '/var/fcpayone/';
+    }
+
+    /**
+     * Returns the path of a file in a sub directory of the data directory.
+     * Files of older module versions are moved there from the module directory on first access.
+     *
+     * @param string $sDirName  cert or mandates
+     * @param string $sFilename plain filename without path
+     * @return string
+     */
+    public function fcpoGetDataFilePath(string $sDirName, string $sFilename): string
+    {
+        $sDir = $this->fcpoGetDataDirPath() . $sDirName . '/';
+        $sPath = $sDir . $sFilename;
+
+        $sOldPath = rtrim($this->getModulePath('fcpayone'), '/') . '/' . $sDirName . '/' . $sFilename;
+        if (!is_file($sPath) && is_file($sOldPath)) {
+            $this->fcpoCreateDataDir($sDir);
+            rename($sOldPath, $sPath);
+            chmod($sPath, 0600);
+        }
+
+        return $sPath;
+    }
+
+    /**
+     * Creates the given data directory if it does not exist yet
+     *
+     * @param string $sDir
+     * @return void
+     */
+    public function fcpoCreateDataDir(string $sDir): void
+    {
+        if (!is_dir($sDir)) {
+            mkdir($sDir, 0700, true);
+        }
+    }
+
+    /**
+     * Returns the secret of this shop installation, used to sign data stored by the module.
+     * It is created on first use.
+     *
+     * @return string
+     * @throws Exception
+     */
+    public function fcpoGetSecret(): string
+    {
+        $sDir = $this->fcpoGetDataDirPath();
+        $sFile = $sDir . 'secret';
+
+        if (!is_file($sFile)) {
+            $this->fcpoCreateDataDir($sDir);
+            // The secret is written to a temporary file first and then linked to its final name.
+            // So other requests never read a partly written file, and link() fails if a parallel
+            // request was faster, which keeps the secret of that request.
+            // Some file systems (e.g. SMB mounts) do not support links, then the file is renamed.
+            $sTmpFile = $sFile . '.' . bin2hex(random_bytes(8));
+            $oFile = @fopen($sTmpFile, 'x');
+            if ($oFile) {
+                chmod($sTmpFile, 0600);
+                fwrite($oFile, bin2hex(random_bytes(32)));
+                fclose($oFile);
+                if (!@link($sTmpFile, $sFile) && !is_file($sFile)) {
+                    @rename($sTmpFile, $sFile);
+                }
+                if (is_file($sTmpFile)) {
+                    unlink($sTmpFile);
+                }
+            }
+        }
+
+        $sSecret = '';
+        if (is_file($sFile)) {
+            $sSecret = trim((string)file_get_contents($sFile));
+        }
+        if ($sSecret === '') {
+            throw new Exception('Could not create the file ' . $sFile . ', please check the permissions of ' . $sDir);
+        }
+
+        return $sSecret;
+    }
+
+    /**
+     * Returns the token for calling the status forwarding for the given status message
+     * from the shop itself (transaction status handler and the transaction log in admin)
+     *
+     * @param string $sStatusmessageId
+     * @return string
+     * @throws Exception
+     */
+    public function fcpoGetForwardToken(string $sStatusmessageId): string
+    {
+        return hash_hmac('sha256', 'statusforward:' . $sStatusmessageId, $this->fcpoGetSecret());
+    }
+
+    /**
+     * Returns the device token for the Payla snippet. It contains a random id,
+     * which is generated once per session and kept there.
+     *
      * @param string $sPaylaPartnerId
      * @param string $sPartnerMerchantId
      * @return string
@@ -409,11 +543,10 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
      */
     public function fcpoGetBNPLDeviceToken(string $sPaylaPartnerId, string $sPartnerMerchantId): string
     {
-        $oSession = $this->_oFcPoHelper->fcpoGetSession();
-        $sUUIDv4 = $oSession->getId();
+        $sUUIDv4 = $this->_oFcPoHelper->fcpoGetSessionVariable('fcpoBNPLDeviceId');
         if (empty($sUUIDv4)) {
             $sUUIDv4 = $this->_oFcPoHelper->fcpoGenerateUUIDv4();
-            $oSession->setId($sUUIDv4);
+            $this->_oFcPoHelper->fcpoSetSessionVariable('fcpoBNPLDeviceId', $sUUIDv4);
         }
 
         return $sPaylaPartnerId . "_" . $sPartnerMerchantId . "_" . $sUUIDv4;

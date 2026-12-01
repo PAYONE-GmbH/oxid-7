@@ -53,7 +53,7 @@
                             {{ translate({ ident: "FCPO_REFNR" }) }}
                         </td>
                         <td class="edittext">
-                            {{ edit.oxorder__fcporefnr.value|raw }}
+                            {{ edit.oxorder__fcporefnr.value }}
                         </td>
                     </tr>
 
@@ -62,7 +62,7 @@
                             {{ translate({ ident: "FCPO_TXID" }) }}
                         </td>
                         <td class="edittext">
-                            {{ edit.oxorder__fcpotxid.value|raw }}
+                            {{ edit.oxorder__fcpotxid.value }}
                         </td>
                     </tr>
                     {% set sMandateUrl = oView.fcpoGetMandatePdfUrl() %}
@@ -96,7 +96,7 @@
                                     {{ translate({ ident: "FCPO_BANKACCOUNT" }) }}
                                 </td>
                                 <td class="edittext">
-                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankaccount.value|raw }}
+                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankaccount.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -107,7 +107,7 @@
                                     {{ translate({ ident: "FCPO_BANKCODE" }) }}
                                 </td>
                                 <td class="edittext">
-                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankcode.value|raw }}
+                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankcode.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -118,7 +118,7 @@
                                     {{ translate({ ident: "FCPO_BANKACCOUNTHOLDER" }) }}
                                 </td>
                                 <td class="edittext">
-                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankaccountholder.value|raw }}
+                                    {{ lastStatus.fcpotransactionstatus__fcpo_bankaccountholder.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -129,7 +129,7 @@
                                     {{ translate({ ident: "FCPO_CARDEXPIREDATE" }) }}
                                 </td>
                                 <td class="edittext">
-                                    {{ lastStatus.fcpotransactionstatus__fcpo_cardexpiredate.value|raw }}
+                                    {{ lastStatus.fcpotransactionstatus__fcpo_cardexpiredate.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -151,7 +151,7 @@
                                     {{ translate({ ident: "FCPO_CARDPAN" }) }}
                                 </td>
                                 <td class="edittext">
-                                    {{ lastStatus.fcpotransactionstatus__fcpo_cardpan.value|raw }}
+                                    {{ lastStatus.fcpotransactionstatus__fcpo_cardpan.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -186,7 +186,7 @@
                                     </td>
                                     <td class="edittext">
                                         {{ edit.oxorder__oxtotalordersum.value|number_format(2, ",", "") }}
-                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                        {{ edit.oxorder__oxcurrency.value }}
                                     </td>
                                 </tr>
                                 <tr>
@@ -205,7 +205,7 @@
                                                         <td>
                                                             <input type="hidden"
                                                                    name="capture_positions[{{ oOrderArt.getId() }}][price]"
-                                                                   value="{{ oOrderArt.oxorderarticles__oxbprice.value|raw }}">
+                                                                   value="{{ oOrderArt.oxorderarticles__oxbprice.value }}">
                                                             <input type="hidden"
                                                                    name="capture_positions[{{ oOrderArt.getId() }}][capture]"
                                                                    value="0">
@@ -218,9 +218,9 @@
                                                                    name="capture_positions[{{ oOrderArt.getId() }}][amount]"
                                                                    value="{{ iLeftAmount }}"></td>
                                                         <td>{{ oOrderArt.oxorderarticles__oxbprice.value|number_format(2, ",", "") }}
-                                                            {{ edit.oxorder__oxcurrency.value|raw }}
+                                                            {{ edit.oxorder__oxcurrency.value }}
                                                         </td>
-                                                        <td>{{ oOrderArt.oxorderarticles__oxtitle.value|raw }}</td>
+                                                        <td>{{ oOrderArt.oxorderarticles__oxtitle.value }}</td>
                                                     </tr>
                                                 {% endif %}
                                             {% endfor %}
@@ -259,12 +259,12 @@
                                 </td>
                                 <td class="edittext">
                                     {{ edit.oxorder__oxtotalordersum.value|number_format(2, ",", "") }}
-                                    {{ edit.oxorder__oxcurrency.value|raw }}
+                                    {{ edit.oxorder__oxcurrency.value }}
                                 </td>
                             </tr>
                             <tr>
                                 <td class="edittext">
-                                    <strong>{{ translate({ ident: "FCPO_AMOUNT_IN" }) }} {{ edit.oxorder__oxcurrency.value|raw }}</strong>
+                                    <strong>{{ translate({ ident: "FCPO_AMOUNT_IN" }) }} {{ edit.oxorder__oxcurrency.value }}</strong>
                                 </td>
                                 <td class="edittext">
                                     <input id="fc_capture_amount" type="text" name="capture_amount" value="0,00">
@@ -375,7 +375,7 @@
                                                         <td>
                                                             <input type="hidden"
                                                                    name="debit_positions[{{ oOrderArt.getId() }}][price]"
-                                                                   value="{{ oOrderArt.oxorderarticles__oxbprice.value|raw }}">
+                                                                   value="{{ oOrderArt.oxorderarticles__oxbprice.value }}">
                                                             <input type="hidden"
                                                                    name="debit_positions[{{ oOrderArt.getId() }}][debit]"
                                                                    value="0">
@@ -387,7 +387,7 @@
                                                             {% if edit.oxorder__fcpoauthmode.value == 'preauthorization' %}
                                                                 <input type="text" size="3"
                                                                        name="debit_positions[{{ oOrderArt.getId() }}][amount]"
-                                                                       value="{{ oOrderArt.oxorderarticles__fcpocapturedamount.value|raw }}">
+                                                                       value="{{ oOrderArt.oxorderarticles__fcpocapturedamount.value }}">
                                                             {% else %}
                                                                 <input type="text" size="3"
                                                                        name="debit_positions[{{ oOrderArt.getId() }}][amount]"
@@ -395,9 +395,9 @@
                                                             {% endif %}
                                                         </td>
                                                         <td>{{ oOrderArt.oxorderarticles__oxbprice.value|number_format(2, ",", "") }}
-                                                            {{ edit.oxorder__oxcurrency.value|raw }}
+                                                            {{ edit.oxorder__oxcurrency.value }}
                                                         </td>
-                                                        <td>{{ oOrderArt.oxorderarticles__oxtitle.value|raw }}</td>
+                                                        <td>{{ oOrderArt.oxorderarticles__oxtitle.value }}</td>
                                                     </tr>
                                                 {% endif %}
                                             {% endfor %}
@@ -406,7 +406,7 @@
                                                 <tr>
                                                     <td>
                                                         <input type="hidden" name="debit_positions[oxdelcost][price]"
-                                                               value="{{ edit.oxorder__oxdelcost.value|raw }}">
+                                                               value="{{ edit.oxorder__oxdelcost.value }}">
                                                         <input type="hidden" name="debit_positions[oxdelcost][debit]"
                                                                value="0">
                                                         <input type="checkbox" name="debit_positions[oxdelcost][debit]"
@@ -417,7 +417,7 @@
                                                                value="1">1
                                                     </td>
                                                     <td>{{ edit.oxorder__oxdelcost.value|number_format(2, ",", "") }}
-                                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                                        {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>
                                                         {% if edit.oxorder__oxdelcost.value > 0 %}
@@ -434,7 +434,7 @@
                                                 <tr>
                                                     <td>
                                                         <input type="hidden" name="debit_positions[oxpaycost][price]"
-                                                               value="{{ edit.oxorder__oxpaycost.value|raw }}">
+                                                               value="{{ edit.oxorder__oxpaycost.value }}">
                                                         <input type="hidden" name="debit_positions[oxpaycost][debit]"
                                                                value="0">
                                                         <input type="checkbox" name="debit_positions[oxpaycost][debit]"
@@ -445,7 +445,7 @@
                                                                value="1">1
                                                     </td>
                                                     <td>{{ edit.oxorder__oxpaycost.value|number_format(2, ",", "") }}
-                                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                                        {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>
                                                         {% if edit.oxorder__oxpaycost.value > 0 %}
@@ -462,7 +462,7 @@
                                                 <tr>
                                                     <td>
                                                         <input type="hidden" name="debit_positions[oxwrapcost][price]"
-                                                               value="{{ edit.oxorder__oxwrapcost.value|raw }}">
+                                                               value="{{ edit.oxorder__oxwrapcost.value }}">
                                                         <input type="hidden" name="debit_positions[oxwrapcost][debit]"
                                                                value="0">
                                                         <input type="checkbox" name="debit_positions[oxwrapcost][debit]"
@@ -473,7 +473,7 @@
                                                                value="1">1
                                                     </td>
                                                     <td>{{ edit.oxorder__oxwrapcost.value|number_format(2, ",", "") }}
-                                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                                        {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>{{ translate({ ident: "FCPO_WRAPPING" }) }}</td>
                                                 </tr>
@@ -484,7 +484,7 @@
                                                     <td>
                                                         <input type="hidden"
                                                                name="debit_positions[oxgiftcardcost][price]"
-                                                               value="{{ edit.oxorder__oxgiftcardcost.value|raw }}">
+                                                               value="{{ edit.oxorder__oxgiftcardcost.value }}">
                                                         <input type="hidden"
                                                                name="debit_positions[oxgiftcardcost][debit]" value="0">
                                                         <input type="checkbox"
@@ -495,7 +495,7 @@
                                                                name="debit_positions[oxgiftcardcost][amount]" value="1">1
                                                     </td>
                                                     <td>{{ edit.oxorder__oxgiftcardcost.value|number_format(2, ",", "") }}
-                                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                                        {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>{{ translate({ ident: "FCPO_GIFTCARD" }) }}</td>
                                                 </tr>
@@ -519,7 +519,7 @@
                                                                name="debit_positions[oxvoucherdiscount][amount]"
                                                                value="1">1
                                                     </td>
-                                                    <td>{{ dNegativeAmount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}
+                                                    <td>{{ dNegativeAmount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>{{ translate({ ident: "FCPO_VOUCHER" }) }}</td>
                                                 </tr>
@@ -540,7 +540,7 @@
                                                     <td><input type="hidden" name="debit_positions[oxdiscount][amount]"
                                                                value="1">1
                                                     </td>
-                                                    <td>{{ dNegativeAmount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}
+                                                    <td>{{ dNegativeAmount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}
                                                     </td>
                                                     <td>{{ translate({ ident: "FCPO_DISCOUNT" }) }}</td>
                                                 </tr>
@@ -605,7 +605,7 @@
                                 {% endif %}
                                 <tr>
                                     <td class="edittext">
-                                        <strong>{{ translate({ ident: "FCPO_AMOUNT_IN" }) }} {{ edit.oxorder__oxcurrency.value|raw }}</strong>
+                                        <strong>{{ translate({ ident: "FCPO_AMOUNT_IN" }) }} {{ edit.oxorder__oxcurrency.value }}</strong>
                                     </td>
                                     <td>
                                         <input type="text" name="debit_amount" value="0,00">
@@ -683,7 +683,7 @@
                                     TXACTION
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_txaction.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_txaction.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -694,7 +694,7 @@
                                     PORTALID
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_portalid.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_portalid.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -705,7 +705,7 @@
                                     AID
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_aid.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_aid.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -716,7 +716,7 @@
                                     CLEARINGTYPE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_clearingtype.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_clearingtype.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -727,7 +727,7 @@
                                     TXTIME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_txtime.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_txtime.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -738,7 +738,7 @@
                                     CURRENCY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_currency.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_currency.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -749,7 +749,7 @@
                                     USERID
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_userid.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_userid.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -760,7 +760,7 @@
                                     ACCESSNAME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_accessname.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_accessname.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -771,7 +771,7 @@
                                     ACCESSCODE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_accesscode.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_accesscode.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -782,7 +782,7 @@
                                     MODE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_mode.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_mode.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -804,7 +804,7 @@
                                     TXID
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_txid.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_txid.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -815,7 +815,7 @@
                                     REFERENCE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_reference.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_reference.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -826,7 +826,7 @@
                                     SEQUENCENUMBER
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_sequencenumber.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_sequencenumber.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -837,7 +837,7 @@
                                     COMPANY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_company.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_company.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -848,7 +848,7 @@
                                     FIRSTNAME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_firstname.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_firstname.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -859,7 +859,7 @@
                                     LASTNAME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_lastname.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_lastname.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -870,7 +870,7 @@
                                     STREET
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_street.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_street.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -881,7 +881,7 @@
                                     ZIP
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_zip.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_zip.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -892,7 +892,7 @@
                                     CITY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_city.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_city.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -903,7 +903,7 @@
                                     EMAIL
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_email.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_email.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -914,7 +914,7 @@
                                     COUNTRY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_country.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_country.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -925,7 +925,7 @@
                                     SHIPPING_COMPANY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_company.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_company.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -936,7 +936,7 @@
                                     SHIPPING_FIRSTNAME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_firstname.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_firstname.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -947,7 +947,7 @@
                                     SHIPPING_LASTNAME
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_lastname.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_lastname.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -958,7 +958,7 @@
                                     SHIPPING_STREET
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_street.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_street.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -969,7 +969,7 @@
                                     SHIPPING_ZIP
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_zip.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_zip.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -980,7 +980,7 @@
                                     SHIPPING_CITY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_city.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_city.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -991,7 +991,7 @@
                                     SHIPPING_COUNTRY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_country.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_shipping_country.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1002,7 +1002,7 @@
                                     BANKCOUNTRY
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_bankcountry.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_bankcountry.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1013,7 +1013,7 @@
                                     BANKACCOUNT
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_bankaccount.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_bankaccount.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1024,7 +1024,7 @@
                                     BANKCODE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_bankcode.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_bankcode.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1035,7 +1035,7 @@
                                     BANKACCOUNTHOLDER
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_bankaccountholder.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_bankaccountholder.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1046,7 +1046,7 @@
                                     CARDEXPIREDATE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_cardexpiredate.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_cardexpiredate.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1057,7 +1057,7 @@
                                     CARDTYPE
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_cardtype.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_cardtype.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1068,7 +1068,7 @@
                                     CARDPAN
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_cardpan.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_cardpan.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1079,7 +1079,7 @@
                                     CUSTOMERID
                                 </td>
                                 <td class="edittext">
-                                    {{ currStatus.fcpotransactionstatus__fcpo_customerid.value|raw }}
+                                    {{ currStatus.fcpotransactionstatus__fcpo_customerid.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1134,7 +1134,7 @@
                                 {% endif %}
                             </td>
                             <td style="text-align: right">
-                                <span><strong>{{ edit.oxorder__oxtotalordersum.value|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}</strong></span>
+                                <span><strong>{{ edit.oxorder__oxtotalordersum.value|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}</strong></span>
                             </td>
                         </tr>
 
@@ -1146,7 +1146,7 @@
                                         <a href="Javascript:fcpoEditThisStatus('{{ entry.oxid }}', '{{ oxid }}');">{{ entry.date }}</a>
                                     </td>
                                     <td style="text-align: right; padding-right: 10px">{{ entry.amount|number_format(2, ",", "") }}
-                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                        {{ edit.oxorder__oxcurrency.value }}
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -1156,7 +1156,7 @@
                                     <span>{{ translate({ ident: "FCPO_LEFT_PREAUTHORIZED_AMOUNT" }) }}</span>
                                 </td>
                                 <td style="text-align: right; padding-right: 10px">
-                                    {{ (edit.oxorder__oxtotalordersum.value-captureDebitEntries.totalCapture)|number_format(2, ',', '') }} {{ edit.oxorder__oxcurrency.value|raw }}
+                                    {{ (edit.oxorder__oxtotalordersum.value-captureDebitEntries.totalCapture)|number_format(2, ',', '') }} {{ edit.oxorder__oxcurrency.value }}
                                 </td>
                             </tr>
                         {% endif %}
@@ -1176,7 +1176,7 @@
                                     <span><strong>{{ translate({ ident: "FCPO_CAPTURED_AMOUNT" }) }}</strong></span>
                                 </td>
                                 <td style="text-align: right">
-                                    <span><strong>{{ captureDebitEntries.totalCapture|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}</strong></span>
+                                    <span><strong>{{ captureDebitEntries.totalCapture|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}</strong></span>
                                 </td>
                             </tr>
                             {% for entry in captureDebitEntries.capture %}
@@ -1185,7 +1185,7 @@
                                         <a href="Javascript:fcpoEditThisStatus('{{ entry.oxid }}', '{{ oxid }}');">{{ entry.date }}</a>
                                     </td>
                                     <td style="text-align: right; padding-right: 10px">{{ entry.amount|number_format(2, ",", "") }}
-                                        {{ edit.oxorder__oxcurrency.value|raw }}
+                                        {{ edit.oxorder__oxcurrency.value }}
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -1206,7 +1206,7 @@
                                     <span><strong>{{ translate({ ident: "FCPO_REFUNDED_AMOUNT" }) }}</strong></span>
                                 </td>
                                 <td style="text-align: right">
-                                    <span style="color: red"><strong>{{ captureDebitEntries.totalDebit|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}</strong></span>
+                                    <span style="color: red"><strong>{{ captureDebitEntries.totalDebit|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}</strong></span>
                                 </td>
                             </tr>
                             {% for entry in captureDebitEntries.debit %}
@@ -1215,7 +1215,7 @@
                                         <a href="Javascript:fcpoEditThisStatus('{{ entry.oxid }}', '{{ oxid }}');">{{ entry.date }}</a>
                                     </td>
                                     <td style="text-align: right; padding-right: 10px; color: red">
-                                        {{ entry.amount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}
+                                        {{ entry.amount|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}
                                     </td>
                                 </tr>
                             {% endfor %}
@@ -1227,7 +1227,7 @@
                             <td><strong>{{ translate({ ident: "FCPO_BALANCE" }) }}</strong></td>
                             <td style="text-align: right; {% if captureDebitEntries.totalBalance < 0 %}color: red;{% endif %}">
                                 <strong>{{ captureDebitEntries.totalBalance|number_format(2, ",", "") }}
-                                    {{ edit.oxorder__oxcurrency.value|raw }}</strong></td>
+                                    {{ edit.oxorder__oxcurrency.value }}</strong></td>
                         </tr>
                         </tbody>
                     </table>
@@ -1256,12 +1256,12 @@
                         {% for oOrderArt in oOrderarticles %}
                             {% set articleTotal = oOrderArt.oxorderarticles__oxamount.value*oOrderArt.oxorderarticles__oxbprice.value %}
                             <tr style="text-align: right">
-                                <td style="text-align: left">{{ oOrderArt.oxorderarticles__oxtitle.value|raw }}</td>
+                                <td style="text-align: left">{{ oOrderArt.oxorderarticles__oxtitle.value }}</td>
                                 <td>{{ oOrderArt.oxorderarticles__oxbprice.value|number_format(2, ",", "") }}
-                                    {{ edit.oxorder__oxcurrency.value|raw }}
+                                    {{ edit.oxorder__oxcurrency.value }}
                                 </td>
-                                <td style="text-align: center">{{ oOrderArt.oxorderarticles__oxamount.value|raw }}</td>
-                                <td>{{ articleTotal|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value|raw }}</td>
+                                <td style="text-align: center">{{ oOrderArt.oxorderarticles__oxamount.value }}</td>
+                                <td>{{ articleTotal|number_format(2, ",", "") }} {{ edit.oxorder__oxcurrency.value }}</td>
                             </tr>
                         {% endfor %}
                     </table>

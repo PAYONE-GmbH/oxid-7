@@ -23,7 +23,6 @@ namespace Fatchip\PayOne\Application\Controller\Admin;
 use Exception;
 use Fatchip\PayOne\Application\Model\FcPoConfigExport;
 use Fatchip\PayOne\Application\Model\FcPoPaypal;
-use Fatchip\PayOne\FcCheckChecksum;
 use Fatchip\PayOne\Lib\FcPoHelper;
 use JsonException;
 use OxidEsales\Eshop\Application\Model\CountryList;
@@ -466,8 +465,15 @@ class FcPayOneMain extends FcPayOneAdminDetails
             }
         }
 
+        $blValidAplFilenames = true;
         if (is_array($aConfStrs)) {
             foreach ($aConfStrs as $sVarName => $sVarVal) {
+                // Apple Pay files are always located in the cert directory, keep the stored name if the new one does not fit
+                $blIsAplFilename = in_array($sVarName, ['sFCPOAplCertificate', 'sFCPOAplKey']);
+                if ($blIsAplFilename && $sVarVal !== '' && !$this->_fcpoIsValidAplFilename($sVarVal)) {
+                    $blValidAplFilenames = false;
+                    continue;
+                }
                 $oConfig->saveShopConfVar("str", $sVarName, $sVarVal);
             }
         }
@@ -491,10 +497,14 @@ class FcPayOneMain extends FcPayOneAdminDetails
 
         $this->_handlePayPalExpressLogos();
 
-        $this->handleApplePayCredentials(
-            $aConfStrs['sFCPOAplCertificate'],
-            $aConfStrs['sFCPOAplKey']
-        );
+        if ($blValidAplFilenames) {
+            $this->handleApplePayCredentials(
+                $aConfStrs['sFCPOAplCertificate'],
+                $aConfStrs['sFCPOAplKey']
+            );
+        } else {
+            $this->_fcpoAddConfigError('FCPO_APPLE_PAY_FILENAME_INVALID');
+        }
 
         //reload config after saving
         $sOxid = $oConfig->getShopId();
@@ -615,8 +625,7 @@ class FcPayOneMain extends FcPayOneAdminDetails
     {
         $aFiles = $this->_oFcPoHelper->fcpoGetFiles();
         $oViewConfig = $this->_oFcPoHelper->fcpoGetViewConfig();
-        $sCertDir = $oViewConfig->getModulePath('fcpayone') . 'cert/';
-        dir($sCertDir);
+        $sCertDir = $oViewConfig->fcpoGetCertDirPath();
         foreach ($aFiles as $sInputName => $aFile) {
             if (!in_array($sInputName, ['fcpoAplCertificateFile', 'fcpoAplKeyFile'])) {
                 continue;
@@ -656,12 +665,29 @@ class FcPayOneMain extends FcPayOneAdminDetails
                 $sFilename = $sPostedFilename;
             }
 
+            if (!$this->_fcpoIsValidAplFilename($sFilename)) {
+                $this->_fcpoAddConfigError('FCPO_APPLE_PAY_FILENAME_INVALID');
+                return;
+            }
+
             $this->saveFile(
                 $sFilename,
                 $aFileData['tmp_name'],
                 $sCertDir
             );
         }
+    }
+
+    /**
+     * Checks if the given name can be used as filename for the Apple Pay
+     * certificate or key inside the cert directory
+     *
+     * @param mixed $sFilename
+     * @return bool
+     */
+    protected function _fcpoIsValidAplFilename(mixed $sFilename): bool
+    {
+        return $this->getViewConfig()->fcpoIsValidAplFilename($sFilename);
     }
 
     /**
@@ -676,11 +702,11 @@ class FcPayOneMain extends FcPayOneAdminDetails
     {
         try {
             if (!is_dir($sDestinationPath)) {
-                mkdir($sDestinationPath, 0700);
+                mkdir($sDestinationPath, 0700, true);
             }
 
             move_uploaded_file($sTempFilePath, $sDestinationPath . $sFilename);
-            chmod($sDestinationPath . $sFilename, 0644);
+            chmod($sDestinationPath . $sFilename, 0600);
 
         } catch (Exception $oEx) {
             $oLogger = Registry::getLogger();
@@ -704,6 +730,11 @@ class FcPayOneMain extends FcPayOneAdminDetails
                 $filename = $sPostedFilename;
             }
 
+            if (!$this->_fcpoIsValidAplFilename($filename)) {
+                $this->_fcpoAddConfigError('FCPO_APPLE_PAY_FILENAME_INVALID');
+                return;
+            }
+
             $blResult = $this->writeFile($filename, $sKeyContent, $sCertDir);
 
             if ($blResult) {
@@ -725,12 +756,12 @@ class FcPayOneMain extends FcPayOneAdminDetails
     {
         try {
             if (!is_dir($sDestinationPath)) {
-                mkdir($sDestinationPath, 0700);
+                mkdir($sDestinationPath, 0700, true);
             }
 
             if (!is_file($sDestinationPath . $sFilename)) {
                 touch($sDestinationPath . $sFilename);
-                chmod($sDestinationPath . $sFilename, 0644);
+                chmod($sDestinationPath . $sFilename, 0600);
             }
             file_put_contents($sDestinationPath . $sFilename, $sContent);
 
@@ -1051,20 +1082,6 @@ class FcPayOneMain extends FcPayOneAdminDetails
         $sMessage = $oLang->translateString($sTranslationString);
 
         $this->_aConfErrors[] = $sMessage;
-    }
-
-    /**
-     * Method returns the checksum result
-     *
-     * @return string
-     * @throws Exception
-     */
-    protected function _fcpoGetCheckSumResult(): string
-    {
-        $sIncludePath = VENDOR_PATH . 'payone-gmbh/oxid-7/FcCheckChecksum.php';
-        $oScript = $this->_oFcPoHelper->fcpoGetInstance(FcCheckChecksum::class, $sIncludePath);
-
-        return $oScript->checkChecksumXml();
     }
 
 

@@ -9,6 +9,7 @@
     {{ script({ include: oViewConf.getModuleUrl("fcpayone", "js/jquery-3.6.0.min.js"), dynamic: __oxid_include_dynamic }) }}
     {% capture assign = "sPayoneBaseUrl" %}
         payoneAjaxControllerUrl = '{{ oViewConf.fcpoGetAjaxControllerUrl() }}';
+        payoneAjaxStoken = '{{ oViewConf.getSessionChallengeToken() }}';
     {% endcapture %}
     {{ script({ add: sPayoneBaseUrl, dynamic: __oxid_include_dynamic }) }}
     {{ script({ include: oViewConf.getModuleUrl("fcpayone", "js/fcPayOne.js"), dynamic: __oxid_include_dynamic }) }}

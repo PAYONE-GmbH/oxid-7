@@ -13,7 +13,7 @@
         <td>{{ translate({ ident: "ROLES_BEMAIN_TITLE" }) }}</td>
         <td>
             <input autocomplete="off" class="edittext" type="text" style="width:215px" name="editval[oxroles__oxtitle]"
-                   maxlength="{{ edit.oxroles__oxtitle.fldmax_length }}" value="{{ edit.oxroles__oxtitle.value|raw }}"
+                   maxlength="{{ edit.oxroles__oxtitle.fldmax_length }}" value="{{ edit.oxroles__oxtitle.value }}"
                     {{ readonly }}>
             {% include "inputhelp.html.twig" with {'sHelpId': help_id("HELP_ROLES_BEMAIN_TITLE"), 'sHelpText': help_text("HELP_ROLES_BEMAIN_TITLE")} %}
         </td>

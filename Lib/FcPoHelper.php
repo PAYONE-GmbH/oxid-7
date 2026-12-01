@@ -298,22 +298,15 @@ class FcPoHelper extends BaseModel
      */
     public function fcpoGetModuleVersion(): string
     {
-        $aModule = [];
-        include_once VENDOR_PATH . "payone-gmbh/oxid-7/metadata.php";
-        if (empty($aModule['version'])) {
-            return self::fcpoGetStaticModuleVersion();
+        // the version is read once per request, metadata.php only defines $aModule when it is included
+        static $sModuleVersion = null;
+        if ($sModuleVersion === null) {
+            $aModule = [];
+            include __DIR__ . "/../metadata.php";
+            $sModuleVersion = (string)$aModule['version'];
         }
-        return $aModule['version'];
-    }
 
-    /**
-     * Method returns current module version
-     *
-     * @return string
-     */
-    public static function fcpoGetStaticModuleVersion(): string
-    {
-        return '1.0.0';
+        return $sModuleVersion;
     }
 
     /**
