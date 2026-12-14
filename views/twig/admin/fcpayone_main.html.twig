@@ -31,6 +31,16 @@
 
     {{ translate({ ident: "FCPO_MODULE_VERSION" })|raw }} {{ oView.fcpoGetModuleVersion() }}<br><br>
 
+    {% set sFcpoAvailableUpdate = oView.fcpoGetAvailableUpdate() %}
+    {% if sFcpoAvailableUpdate %}
+    <div class="messagebox fcpo_update_notice">
+        <b>{{ translate({ ident: "FCPO_UPDATE_AVAILABLE" }) }}</b>
+        {{ sFcpoAvailableUpdate }}
+        ({{ translate({ ident: "FCPO_UPDATE_INSTALLED" }) }} {{ oView.fcpoGetModuleVersion() }})
+        &ndash; <a href="{{ oView.fcpoGetReleasesUrl() }}" target="_blank" rel="noopener noreferrer">{{ translate({ ident: "FCPO_UPDATE_LINK" }) }}</a>
+    </div>
+    {% endif %}
+
     {% if oView.fcpoGetConfigErrors() %}
     {% for sErrorMessage in oView.fcpoGetConfigErrors() %}
     <div style="padding:4px;background: red;color: white;font-weight: bold;">
@@ -113,6 +123,18 @@
                 </dt>
                 <dd>
                     {{ translate({ ident: "FCPO_SEND_ARTICLELIST" })|raw }}
+                </dd>
+                <div class="spacer"></div>
+            </dl>
+            <dl>
+                <dt>
+                    <input type="hidden" name="confbools[blFCPODisableUpdateCheck]" value="false">
+                    <input type="checkbox" name="confbools[blFCPODisableUpdateCheck]" value="true"
+                           {% if (confbools.blFCPODisableUpdateCheck) %}checked{% endif %}>
+                    {% include "inputhelp.html.twig" with {'sHelpId': help_id("FCPO_HELP_DISABLE_UPDATE_CHECK"), 'sHelpText': help_text("FCPO_HELP_DISABLE_UPDATE_CHECK")} %}
+                </dt>
+                <dd>
+                    {{ translate({ ident: "FCPO_DISABLE_UPDATE_CHECK" })|raw }}
                 </dd>
                 <div class="spacer"></div>
             </dl>

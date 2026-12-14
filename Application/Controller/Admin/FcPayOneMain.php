@@ -390,6 +390,26 @@ class FcPayOneMain extends FcPayOneAdminDetails
     }
 
     /**
+     * Template getter for a newer module version released on GitHub, see FcPayOneViewConf
+     *
+     * @return string
+     */
+    public function fcpoGetAvailableUpdate(): string
+    {
+        return $this->getViewConfig()->fcpoGetAvailableUpdate();
+    }
+
+    /**
+     * Template getter for the release page of the module
+     *
+     * @return string
+     */
+    public function fcpoGetReleasesUrl(): string
+    {
+        return $this->getViewConfig()->fcpoGetReleasesUrl();
+    }
+
+    /**
      * Template getter for boolean config values
      *
      * @return array
