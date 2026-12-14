@@ -1,3 +1,17 @@
+==1.7.0==
+
+New Features
+
+* Admin: A notice is shown when a newer module version is published on GitHub, in the module list, on the PAYONE module page and in the PAYONE configuration. The module asks GitHub (api.github.com) at most once a day. The check can be disabled in the PAYONE configuration ("Disable update check on GitHub").
+
+Changes
+
+* After the update the module has to be deactivated and activated again once (or run oe:module:apply-configuration), because it extends an additional OXID class (ModuleMain).
+
+Maintenance
+
+* tested with OXID eShop 7.6.1
+
 ==1.6.0==
 
 Changes
