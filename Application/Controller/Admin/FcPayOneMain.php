@@ -24,13 +24,11 @@ use Exception;
 use Fatchip\PayOne\Application\Model\FcPoConfigExport;
 use Fatchip\PayOne\Application\Model\FcPoPaypal;
 use Fatchip\PayOne\Lib\FcPoHelper;
-use Fatchip\PayOne\Lib\FcPoUpdateCheck;
 use JsonException;
 use OxidEsales\Eshop\Application\Model\CountryList;
 use OxidEsales\Eshop\Application\Model\DeliverySetList;
 use OxidEsales\Eshop\Core\Exception\DatabaseConnectionException;
 use OxidEsales\Eshop\Core\Registry;
-use Throwable;
 
 class FcPayOneMain extends FcPayOneAdminDetails
 {
@@ -392,23 +390,13 @@ class FcPayOneMain extends FcPayOneAdminDetails
     }
 
     /**
-     * Template getter for a newer module version released on GitHub.
-     * Returns an empty string if the module is up to date, the check is disabled or failed.
+     * Template getter for a newer module version released on GitHub, see FcPayOneViewConf
      *
      * @return string
      */
     public function fcpoGetAvailableUpdate(): string
     {
-        try {
-            $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
-            if ($oConfig->getConfigParam('blFCPODisableUpdateCheck')) {
-                return '';
-            }
-
-            return $this->_fcpoGetUpdateCheck()->fcpoGetAvailableUpdate();
-        } catch (Throwable) {
-            return '';
-        }
+        return $this->getViewConfig()->fcpoGetAvailableUpdate();
     }
 
     /**
@@ -418,19 +406,7 @@ class FcPayOneMain extends FcPayOneAdminDetails
      */
     public function fcpoGetReleasesUrl(): string
     {
-        return FcPoUpdateCheck::RELEASES_PAGE_URL;
-    }
-
-    /**
-     * Returns the update check object
-     *
-     * @return FcPoUpdateCheck
-     */
-    protected function _fcpoGetUpdateCheck(): FcPoUpdateCheck
-    {
-        $sCacheDir = $this->getViewConfig()->fcpoGetDataDirPath();
-
-        return new FcPoUpdateCheck($sCacheDir, $this->_oFcPoHelper->fcpoGetModuleVersion());
+        return $this->getViewConfig()->fcpoGetReleasesUrl();
     }
 
     /**

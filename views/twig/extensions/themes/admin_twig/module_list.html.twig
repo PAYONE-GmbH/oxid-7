@@ -1,0 +1,15 @@
+{% extends 'module_list.html.twig' %}
+
+{% block admin_modules_list_table %}
+    {% set sFcpoAvailableUpdate = oViewConf.fcpoGetAvailableUpdate() %}
+    {% if sFcpoAvailableUpdate %}
+        <div class="messagebox fcpo_update_notice">
+            <b>PAYONE &ndash; {{ translate({ ident: "FCPO_UPDATE_AVAILABLE" }) }}</b>
+            {{ sFcpoAvailableUpdate }}
+            ({{ translate({ ident: "FCPO_UPDATE_INSTALLED" }) }} {{ oViewConf.fcpoGetModuleVersion() }})
+            &ndash; <a href="{{ oViewConf.fcpoGetReleasesUrl() }}" target="_blank" rel="noopener noreferrer">{{ translate({ ident: "FCPO_UPDATE_LINK" }) }}</a>
+        </div>
+    {% endif %}
+
+    {{ parent() }}
+{% endblock %}

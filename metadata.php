@@ -44,6 +44,7 @@ $aModule = [
     'extend' => [
         // controllers admin
         OxidEsales\Eshop\Application\Controller\Admin\PaymentMain::class => Fatchip\PayOne\Application\Controller\Admin\FcPayOnePaymentMain::class,
+        OxidEsales\Eshop\Application\Controller\Admin\ModuleMain::class => Fatchip\PayOne\Application\Controller\Admin\FcPayOneModuleMain::class,
         // controllers
         OxidEsales\Eshop\Application\Controller\BasketController::class => Fatchip\PayOne\Application\Controller\FcPayOneBasketView::class,
         OxidEsales\Eshop\Application\Controller\UserController::class => Fatchip\PayOne\Application\Controller\FcPayOneUserView::class,

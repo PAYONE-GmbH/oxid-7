@@ -21,32 +21,31 @@
 
 namespace Fatchip\PayOne\Lib;
 
+use OxidEsales\Eshop\Core\Curl;
+use OxidEsales\Eshop\Core\Registry;
 use Throwable;
 
 /**
  * Checks on GitHub whether a newer version of the module has been released.
  *
- * The request target is fixed, only HTTPS is used and redirects are not followed,
- * so no data of the request or the shop can change where the request goes.
- * The result is cached for one day, failed requests are cached as well,
- * so the admin area never waits for GitHub more than once a day.
+ * Uses the shop's own Curl class and stores the result in the shop configuration. The request target is fixed,
+ * only HTTPS is used and redirects are not followed. The result is cached for one day,
+ * failed requests are cached as well, so the admin area never waits for GitHub more than once a day.
  */
 class FcPoUpdateCheck
 {
     public const RELEASE_API_URL = 'https://api.github.com/repos/PAYONE-GmbH/oxid-7/releases/latest';
     public const TAGS_API_URL = 'https://api.github.com/repos/PAYONE-GmbH/oxid-7/tags?per_page=100';
     public const RELEASES_PAGE_URL = 'https://github.com/PAYONE-GmbH/oxid-7/releases';
-    public const CACHE_FILENAME = 'latest_version.json';
+    public const CACHE_CONFIG_VAR = 'aFCPOUpdateCheck';
     public const CACHE_LIFETIME = 86400;
     public const REQUEST_TIMEOUT = 3;
     public const MAX_RESPONSE_SIZE = 1048576;
 
     /**
-     * @param string $sCacheDir         directory for the cache file, with trailing slash
      * @param string $sInstalledVersion version of the installed module
      */
     public function __construct(
-        protected string $sCacheDir,
         protected string $sInstalledVersion
     ) {
     }
@@ -68,7 +67,7 @@ class FcPoUpdateCheck
     }
 
     /**
-     * Returns the latest released version, from the cache if it is recent enough
+     * Returns the latest released version, from the stored result if it is recent enough
      *
      * @return string|null
      */
@@ -136,37 +135,36 @@ class FcPoUpdateCheck
     }
 
     /**
-     * Performs a GET request to one of the fixed GitHub API urls and decodes the JSON response
+     * Performs a GET request with the shop's Curl class to one of the fixed GitHub API urls
      *
      * @param string $sUrl
      * @return array|null
      */
     protected function _fcpoRequestJson(string $sUrl): ?array
     {
-        if (!in_array($sUrl, [self::RELEASE_API_URL, self::TAGS_API_URL], true) || !function_exists('curl_init')) {
+        if (!in_array($sUrl, [self::RELEASE_API_URL, self::TAGS_API_URL], true)) {
             return null;
         }
 
-        $oCurl = curl_init($sUrl);
-        curl_setopt_array($oCurl, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2,
-            CURLOPT_CONNECTTIMEOUT => self::REQUEST_TIMEOUT,
-            CURLOPT_TIMEOUT => self::REQUEST_TIMEOUT,
-            CURLOPT_MAXFILESIZE => self::MAX_RESPONSE_SIZE,
-            CURLOPT_HTTPHEADER => [
-                'Accept: application/vnd.github+json',
-                'User-Agent: payone-oxid-7-update-check',
-            ],
+        $oCurl = $this->_fcpoGetCurl();
+        $oCurl->setMethod('GET');
+        $oCurl->setUrl($sUrl);
+        $oCurl->setHeader([
+            'Accept: application/vnd.github+json',
+            'User-Agent: payone-oxid-7-update-check',
         ]);
-        $mBody = curl_exec($oCurl);
-        $iCode = (int)curl_getinfo($oCurl, CURLINFO_HTTP_CODE);
-        curl_close($oCurl);
+        $oCurl->setOption('CURLOPT_PROTOCOLS', CURLPROTO_HTTPS);
+        $oCurl->setOption('CURLOPT_FOLLOWLOCATION', false);
+        $oCurl->setOption('CURLOPT_SSL_VERIFYPEER', true);
+        $oCurl->setOption('CURLOPT_SSL_VERIFYHOST', 2);
+        $oCurl->setOption('CURLOPT_CONNECTTIMEOUT', self::REQUEST_TIMEOUT);
+        $oCurl->setOption('CURLOPT_TIMEOUT', self::REQUEST_TIMEOUT);
+        $oCurl->setOption('CURLOPT_MAXFILESIZE', self::MAX_RESPONSE_SIZE);
 
-        if ($iCode !== 200 || !is_string($mBody) || strlen($mBody) > self::MAX_RESPONSE_SIZE) {
+        // throws a StandardException on curl errors, handled by the caller
+        $mBody = $oCurl->execute();
+
+        if ((int)$oCurl->getStatusCode() !== 200 || !is_string($mBody) || strlen($mBody) > self::MAX_RESPONSE_SIZE) {
             return null;
         }
 
@@ -176,19 +174,27 @@ class FcPoUpdateCheck
     }
 
     /**
-     * Returns the cached result if it is not older than the cache lifetime
+     * Returns a new instance of the shop's Curl class
+     *
+     * @return Curl
+     */
+    protected function _fcpoGetCurl(): Curl
+    {
+        return oxNew(Curl::class);
+    }
+
+    /**
+     * Returns the stored result from the shop configuration, null if there is none or it is older than one day
      *
      * @return array{version: string|null}|null
      */
     protected function _fcpoReadCache(): ?array
     {
-        $sFile = $this->sCacheDir . self::CACHE_FILENAME;
-        if (!is_file($sFile) || filemtime($sFile) < time() - self::CACHE_LIFETIME) {
+        $mData = Registry::getConfig()->getShopConfVar(self::CACHE_CONFIG_VAR);
+        if (!is_array($mData) || !array_key_exists('version', $mData) || !isset($mData['checked'])) {
             return null;
         }
-
-        $mData = json_decode((string)file_get_contents($sFile), true);
-        if (!is_array($mData) || !array_key_exists('version', $mData)) {
+        if ((int)$mData['checked'] < $this->_fcpoGetTime() - self::CACHE_LIFETIME) {
             return null;
         }
 
@@ -196,20 +202,31 @@ class FcPoUpdateCheck
     }
 
     /**
-     * Stores the result, errors while writing are ignored
+     * Stores the result in the shop configuration
      *
      * @param string|null $sVersion
      * @return void
      */
     protected function _fcpoWriteCache(?string $sVersion): void
     {
-        if (!is_dir($this->sCacheDir)) {
-            @mkdir($this->sCacheDir, 0700, true);
+        try {
+            Registry::getConfig()->saveShopConfVar(
+                'arr',
+                self::CACHE_CONFIG_VAR,
+                ['version' => $sVersion, 'checked' => $this->_fcpoGetTime()]
+            );
+        } catch (Throwable) {
+            // the check is repeated on the next call
         }
+    }
 
-        @file_put_contents(
-            $this->sCacheDir . self::CACHE_FILENAME,
-            json_encode(['version' => $sVersion, 'checked' => time()])
-        );
+    /**
+     * Returns the current time of the shop
+     *
+     * @return int
+     */
+    protected function _fcpoGetTime(): int
+    {
+        return (int)Registry::getUtilsDate()->getTime();
     }
 }

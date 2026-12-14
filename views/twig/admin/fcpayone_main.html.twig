@@ -33,7 +33,7 @@
 
     {% set sFcpoAvailableUpdate = oView.fcpoGetAvailableUpdate() %}
     {% if sFcpoAvailableUpdate %}
-    <div class="fcpo_update_notice" style="padding:8px;margin-bottom:12px;background:#fff3cd;border:1px solid #ffc107;color:#664d03;">
+    <div class="messagebox fcpo_update_notice">
         <b>{{ translate({ ident: "FCPO_UPDATE_AVAILABLE" }) }}</b>
         {{ sFcpoAvailableUpdate }}
         ({{ translate({ ident: "FCPO_UPDATE_INSTALLED" }) }} {{ oView.fcpoGetModuleVersion() }})

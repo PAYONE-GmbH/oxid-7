@@ -26,6 +26,7 @@ use Fatchip\PayOne\Application\Helper\Redirect;
 use Fatchip\PayOne\Application\Model\FcPayOnePayment;
 use Fatchip\PayOne\Application\Model\FcPoErrorMapping;
 use Fatchip\PayOne\Lib\FcPoHelper;
+use Fatchip\PayOne\Lib\FcPoUpdateCheck;
 use Fatchip\PayOne\Application\Helper\Payment as PaymentHelper;
 use OxidEsales\Eshop\Application\Model\Address;
 use OxidEsales\Eshop\Application\Model\Basket;
@@ -34,6 +35,7 @@ use OxidEsales\Eshop\Core\Exception\LanguageNotFoundException;
 use OxidEsales\Eshop\Core\Registry;
 use OxidEsales\Eshop\Core\Theme;
 use OxidEsales\Facts\Facts;
+use Throwable;
 
 use function Fatchip\PayOne\getShopBasePath;
 
@@ -473,6 +475,62 @@ class FcPayOneViewConf extends FcPayOneViewConf_parent
         if (!is_dir($sDir)) {
             mkdir($sDir, 0700, true);
         }
+    }
+
+    /**
+     * Returns a newer module version released on GitHub, an empty string if the module is up to date,
+     * the check is disabled or failed. Only evaluated in the admin area, at most once per request.
+     *
+     * @return string
+     */
+    public function fcpoGetAvailableUpdate(): string
+    {
+        static $sAvailableUpdate = null;
+        if ($sAvailableUpdate !== null) {
+            return $sAvailableUpdate;
+        }
+
+        $sAvailableUpdate = '';
+        try {
+            $oConfig = $this->_oFcPoHelper->fcpoGetConfig();
+            if ($oConfig->isAdmin() && !$oConfig->getConfigParam('blFCPODisableUpdateCheck')) {
+                $sAvailableUpdate = $this->_fcpoGetUpdateCheck()->fcpoGetAvailableUpdate();
+            }
+        } catch (Throwable) {
+            $sAvailableUpdate = '';
+        }
+
+        return $sAvailableUpdate;
+    }
+
+    /**
+     * Returns the version of the installed module
+     *
+     * @return string
+     */
+    public function fcpoGetModuleVersion(): string
+    {
+        return $this->_oFcPoHelper->fcpoGetModuleVersion();
+    }
+
+    /**
+     * Returns the release page of the module on GitHub
+     *
+     * @return string
+     */
+    public function fcpoGetReleasesUrl(): string
+    {
+        return FcPoUpdateCheck::RELEASES_PAGE_URL;
+    }
+
+    /**
+     * Returns the update check object
+     *
+     * @return FcPoUpdateCheck
+     */
+    protected function _fcpoGetUpdateCheck(): FcPoUpdateCheck
+    {
+        return new FcPoUpdateCheck($this->_oFcPoHelper->fcpoGetModuleVersion());
     }
 
     /**

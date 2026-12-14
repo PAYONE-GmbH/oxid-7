@@ -5,43 +5,42 @@ namespace Fatchip\PayOne\Tests\Unit\Lib;
 use Fatchip\PayOne\Lib\FcPoUpdateCheck;
 use Fatchip\PayOne\Tests\Unit\FcBaseUnitTestCase;
 
+/**
+ * Test double: no network, cache in memory, controllable time
+ */
+class FcPoUpdateCheckDouble extends FcPoUpdateCheck
+{
+    public int $iRequests = 0;
+    public ?array $aStored = null;
+    public int $iTime = 1800000000;
+
+    public function __construct(string $sInstalledVersion, public array $aResponses = [])
+    {
+        parent::__construct($sInstalledVersion);
+    }
+
+    protected function _fcpoRequestJson(string $sUrl): ?array
+    {
+        $this->iRequests++;
+        return $this->aResponses[$sUrl] ?? null;
+    }
+
+    protected function _fcpoReadCache(): ?array
+    {
+        if ($this->aStored === null || $this->aStored['checked'] < $this->iTime - self::CACHE_LIFETIME) {
+            return null;
+        }
+        return ['version' => $this->aStored['version']];
+    }
+
+    protected function _fcpoWriteCache(?string $sVersion): void
+    {
+        $this->aStored = ['version' => $sVersion, 'checked' => $this->iTime];
+    }
+}
+
 class FcPoUpdateCheckTest extends FcBaseUnitTestCase
 {
-    private string $sCacheDir;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->sCacheDir = sys_get_temp_dir() . '/fcpo_update_check_' . uniqid() . '/';
-    }
-
-    protected function tearDown(): void
-    {
-        @unlink($this->sCacheDir . FcPoUpdateCheck::CACHE_FILENAME);
-        @rmdir($this->sCacheDir);
-        parent::tearDown();
-    }
-
-    /**
-     * @param array<string, array|null> $aResponses responses by url
-     */
-    private function getCheck(string $sInstalled, array $aResponses, ?int &$iCalls = 0): FcPoUpdateCheck
-    {
-        $iCalls = 0;
-        $oCheck = $this->getMockBuilder(FcPoUpdateCheck::class)
-            ->setConstructorArgs([$this->sCacheDir, $sInstalled])
-            ->onlyMethods(['_fcpoRequestJson'])
-            ->getMock();
-        $oCheck->method('_fcpoRequestJson')->willReturnCallback(
-            function (string $sUrl) use ($aResponses, &$iCalls) {
-                $iCalls++;
-                return $aResponses[$sUrl] ?? null;
-            }
-        );
-
-        return $oCheck;
-    }
-
     public function testNormalizeVersion(): void
     {
         $this->assertSame('1.6.0', FcPoUpdateCheck::fcpoNormalizeVersion('v1.6.0'));
@@ -54,57 +53,48 @@ class FcPoUpdateCheckTest extends FcBaseUnitTestCase
 
     public function testNewerReleaseIsReported(): void
     {
-        $oCheck = $this->getCheck('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.7.0']]);
+        $oCheck = new FcPoUpdateCheckDouble('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.7.0']]);
         $this->assertSame('1.7.0', $oCheck->fcpoGetAvailableUpdate());
     }
 
-    public function testSameOrOlderReleaseIsNotReported(): void
+    public function testSameReleaseIsNotReported(): void
     {
-        $oCheck = $this->getCheck('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.6.0']]);
+        $oCheck = new FcPoUpdateCheckDouble('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.6.0']]);
         $this->assertSame('', $oCheck->fcpoGetAvailableUpdate());
     }
 
     public function testPrereleaseIsIgnoredAndTagsAreUsed(): void
     {
-        $oCheck = $this->getCheck('1.6.0', [
+        $oCheck = new FcPoUpdateCheckDouble('1.6.0', [
             FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v2.0.0', 'prerelease' => true],
             FcPoUpdateCheck::TAGS_API_URL => [['name' => 'v1.6.0'], ['name' => '1.10.0'], ['name' => 'v1.6.1']],
         ]);
         $this->assertSame('1.10.0', $oCheck->fcpoGetAvailableUpdate());
     }
 
-    public function testFailedRequestShowsNothing(): void
+    public function testFailedRequestShowsNothingAndIsCached(): void
     {
-        $oCheck = $this->getCheck('1.6.0', []);
+        $oCheck = new FcPoUpdateCheckDouble('1.6.0');
         $this->assertSame('', $oCheck->fcpoGetAvailableUpdate());
+        $this->assertSame('', $oCheck->fcpoGetAvailableUpdate());
+        $this->assertSame(2, $oCheck->iRequests); // release + tags once, then cache
     }
 
-    public function testResultIsCached(): void
+    public function testResultIsCachedForOneDay(): void
     {
-        $iCalls = 0;
-        $oCheck = $this->getCheck('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.7.0']], $iCalls);
+        $oCheck = new FcPoUpdateCheckDouble('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.7.0']]);
         $oCheck->fcpoGetAvailableUpdate();
         $oCheck->fcpoGetAvailableUpdate();
-        $this->assertSame(1, $iCalls);
+        $this->assertSame(1, $oCheck->iRequests);
+
+        $oCheck->iTime += FcPoUpdateCheck::CACHE_LIFETIME + 1;
+        $oCheck->fcpoGetAvailableUpdate();
+        $this->assertSame(2, $oCheck->iRequests);
     }
 
-    public function testFailedRequestIsCachedToo(): void
+    public function testOnlyFixedUrlsAreRequested(): void
     {
-        $iCalls = 0;
-        $oCheck = $this->getCheck('1.6.0', [], $iCalls);
-        $oCheck->fcpoGetAvailableUpdate();
-        $oCheck->fcpoGetAvailableUpdate();
-        $this->assertSame(2, $iCalls); // release + tags once, then cache
-    }
-
-    public function testExpiredCacheIsRefreshed(): void
-    {
-        $iCalls = 0;
-        $oCheck = $this->getCheck('1.6.0', [FcPoUpdateCheck::RELEASE_API_URL => ['tag_name' => 'v1.7.0']], $iCalls);
-        $oCheck->fcpoGetAvailableUpdate();
-        touch($this->sCacheDir . FcPoUpdateCheck::CACHE_FILENAME, time() - FcPoUpdateCheck::CACHE_LIFETIME - 10);
-        clearstatcache();
-        $oCheck->fcpoGetAvailableUpdate();
-        $this->assertSame(2, $iCalls);
+        $oCheck = new FcPoUpdateCheck('1.6.0');
+        $this->assertNull($this->invokeMethod($oCheck, '_fcpoRequestJson', ['https://example.com/']));
     }
 }
