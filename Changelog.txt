@@ -1,3 +1,14 @@
+==1.7.0==
+
+New Features
+
+* admin notice when a newer module version is available on GitHub, can be disabled in the PAYONE configuration
+
+Maintenance
+
+* deactivate and activate the module once after the update
+* tested with OXID eShop 7.6.1
+
 ==1.6.0==
 
 Changes
